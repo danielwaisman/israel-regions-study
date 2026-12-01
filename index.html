@@ -1,0 +1,4422 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>אטלס תבליט תלת-ממדי · חבלי ארץ ישראל</title>
+<style>
+  :root {
+    --glass-bg: rgba(252, 253, 255, 0.84);
+    --glass-bg-strong: rgba(255, 255, 255, 0.94);
+    --glass-border: rgba(30, 58, 95, 0.12);
+    --ink: #162436;
+    --ink-soft: #4a5c72;
+    --ink-muted: #72859c;
+    --accent: #1d6fa5;
+    --accent-soft: rgba(29, 111, 165, 0.12);
+    --strip-coast: #2b9a72;
+    --strip-mountain: #c47439;
+    --strip-rift: #2e74c2;
+    --strip-negev: #d2962e;
+    --good: #15803d;
+    --good-bg: rgba(22, 163, 74, 0.14);
+    --bad: #c2410c;
+    --bad-bg: rgba(220, 38, 38, 0.12);
+    --shadow-sm: 0 4px 16px rgba(18, 38, 63, 0.08);
+    --shadow-md: 0 12px 34px rgba(18, 38, 63, 0.14);
+    --shadow-lg: 0 20px 50px rgba(18, 38, 63, 0.18);
+    --radius-sm: 10px;
+    --radius-md: 16px;
+    --radius-lg: 22px;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    font-family: 'Segoe UI', 'Rubik', 'Heebo', 'Arial', sans-serif;
+    color: var(--ink);
+    background: radial-gradient(circle at 50% 30%, #eef6ff 0%, #dcebf9 52%, #cedff0 100%);
+    user-select: none;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #canvas-wrap {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    cursor: grab;
+  }
+  #canvas-wrap.dragging {
+    cursor: grabbing;
+  }
+  #canvas-wrap.hovering-region {
+    cursor: pointer;
+  }
+  #canvas-wrap canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* 2D Projected Labels Layer */
+  #labels-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  .map-label {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    white-space: nowrap;
+    pointer-events: none;
+    transition: opacity 0.25s ease, transform 0.2s ease, background 0.2s ease, color 0.2s ease;
+    will-change: transform, opacity;
+  }
+
+  .region-label {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #162436;
+    background: rgba(255, 255, 255, 0.86);
+    border: 1px solid rgba(22, 36, 54, 0.14);
+    padding: 1.5px 6.5px;
+    border-radius: 999px;
+    box-shadow: 0 2px 7px rgba(15, 30, 50, 0.11);
+    letter-spacing: -0.01em;
+    backdrop-filter: blur(4px);
+  }
+  .region-label.is-hovered {
+    background: rgba(255, 255, 255, 0.98);
+    border-color: var(--accent);
+    color: var(--accent);
+    transform: translate(-50%, -58%) scale(1.08);
+    z-index: 10;
+  }
+  .region-label.is-selected {
+    background: var(--ink);
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.4);
+    transform: translate(-50%, -62%) scale(1.1);
+    z-index: 12;
+  }
+
+  .city-label {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #2c3e50;
+    background: rgba(255, 250, 238, 0.88);
+    border: 1px solid rgba(180, 120, 30, 0.28);
+    padding: 1px 6px;
+    border-radius: 6px;
+    box-shadow: 0 1px 6px rgba(30, 40, 60, 0.12);
+    transform: translate(-50%, -135%);
+  }
+  .city-label::before {
+    content: '';
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #d97706;
+    margin-left: 4px;
+    vertical-align: middle;
+  }
+
+  .water-label {
+    font-size: 11px;
+    font-weight: 600;
+    font-style: italic;
+    color: rgba(20, 74, 122, 0.78);
+    text-shadow: 0 1px 4px rgba(255, 255, 255, 0.85), 0 0 8px rgba(255, 255, 255, 0.7);
+    letter-spacing: 0.03em;
+  }
+
+  .country-label {
+    font-size: 14px;
+    font-weight: 800;
+    color: rgba(84, 72, 56, 0.72);
+    letter-spacing: 0.14em;
+    text-shadow: 0 1px 5px rgba(255, 255, 255, 0.9), 0 0 10px rgba(245, 240, 230, 0.85);
+    padding: 2px 8px;
+    border-radius: 6px;
+  }
+
+  /* UI Chrome Layer */
+  #ui-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    pointer-events: none;
+  }
+  #ui-layer > * {
+    pointer-events: auto;
+  }
+  #ui-layer > .top-bar,
+  #ui-layer > .hidden,
+  #ui-layer > .collapsed {
+    pointer-events: none !important;
+  }
+  #ui-layer > .hidden,
+  #ui-layer > .collapsed {
+    visibility: hidden;
+  }
+
+  /* Top Floating Header */
+  .top-bar {
+    position: fixed;
+    top: 14px;
+    left: 16px;
+    right: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    pointer-events: none;
+    z-index: 20;
+  }
+  .top-bar > * {
+    pointer-events: auto;
+  }
+
+  .glass-pill {
+    background: var(--glass-bg);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--shadow-sm);
+    border-radius: var(--radius-md);
+  }
+
+  .brand-pill {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px;
+  }
+  .brand-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #1d6fa5 0%, #2b9a72 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    box-shadow: 0 4px 10px rgba(29, 111, 165, 0.25);
+    flex-shrink: 0;
+  }
+  .brand-title {
+    font-size: 15px;
+    font-weight: 800;
+    line-height: 1.15;
+    color: var(--ink);
+  }
+  .brand-sub {
+    font-size: 11px;
+    color: var(--ink-soft);
+    margin-top: 1px;
+  }
+
+  /* Mode Switcher */
+  .mode-tabs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px;
+    border-radius: 14px;
+  }
+  .mode-btn {
+    border: none;
+    background: transparent;
+    color: var(--ink-soft);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 7px 14px;
+    border-radius: 10px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.2s ease;
+    white-space: nowrap;
+  }
+  .mode-btn:hover {
+    background: rgba(29, 111, 165, 0.08);
+    color: var(--ink);
+  }
+  .mode-btn.active {
+    background: var(--ink);
+    color: #fff;
+    box-shadow: 0 4px 12px rgba(22, 36, 54, 0.22);
+  }
+  .mode-btn.active-strips {
+    background: linear-gradient(135deg, #2b9a72, #2e74c2);
+    color: #fff;
+    box-shadow: 0 4px 12px rgba(46, 116, 194, 0.26);
+  }
+  .mode-btn.active-tour {
+    background: linear-gradient(135deg, #c47439, #d2962e);
+    color: #fff;
+    box-shadow: 0 4px 12px rgba(196, 116, 57, 0.26);
+  }
+  .mode-btn.active-quiz {
+    background: linear-gradient(135deg, #1d6fa5, #1e40af);
+    color: #fff;
+    box-shadow: 0 4px 12px rgba(29, 111, 165, 0.28);
+  }
+
+  /* Toggles Pill */
+  .toggles-pill {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 8px;
+  }
+  .toggle-chip {
+    border: 1px solid rgba(22, 36, 54, 0.12);
+    background: rgba(255, 255, 255, 0.6);
+    color: var(--ink-soft);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 10px;
+    border-radius: 9px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.18s ease;
+    white-space: nowrap;
+  }
+  .toggle-chip:hover {
+    background: #fff;
+    color: var(--ink);
+  }
+  .toggle-chip.on {
+    background: var(--accent-soft);
+    border-color: rgba(29, 111, 165, 0.35);
+    color: var(--accent);
+  }
+  .toggle-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #94a3b8;
+    transition: background 0.2s;
+  }
+  .toggle-chip.on .toggle-dot {
+    background: var(--accent);
+    box-shadow: 0 0 6px rgba(29, 111, 165, 0.5);
+  }
+  .icon-btn {
+    border: 1px solid rgba(22, 36, 54, 0.12);
+    background: rgba(255, 255, 255, 0.65);
+    color: var(--ink);
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.18s ease;
+  }
+  .icon-btn:hover {
+    background: #fff;
+    transform: translateY(-1px);
+  }
+
+  /* Right Sidebar: Regions Directory (RTL Start) */
+  .regions-drawer {
+    position: fixed;
+    top: 76px;
+    right: 16px;
+    bottom: 62px;
+    width: 236px;
+    display: flex;
+    flex-direction: column;
+    background: var(--glass-bg);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-md);
+    transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+    z-index: 15;
+    overflow: hidden;
+  }
+  .regions-drawer.collapsed {
+    transform: translateX(calc(100% + 24px));
+    opacity: 0;
+    pointer-events: none;
+  }
+  .drawer-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 14px 10px;
+    border-bottom: 1px solid rgba(22, 36, 54, 0.08);
+  }
+  .drawer-header h2 {
+    font-size: 13.5px;
+    font-weight: 800;
+    color: var(--ink);
+  }
+  .drawer-count {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink-muted);
+    background: rgba(22, 36, 54, 0.06);
+    padding: 2px 7px;
+    border-radius: 999px;
+  }
+  .drawer-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 8px 12px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(22, 36, 54, 0.18) transparent;
+  }
+  .drawer-group-title {
+    font-size: 10.5px;
+    font-weight: 800;
+    color: var(--ink-muted);
+    padding: 8px 8px 4px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    letter-spacing: 0.02em;
+  }
+  .group-bar {
+    width: 10px;
+    height: 3px;
+    border-radius: 2px;
+  }
+  .region-item {
+    width: 100%;
+    border: 1px solid transparent;
+    background: transparent;
+    text-align: right;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink);
+    padding: 6px 9px;
+    border-radius: 9px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: all 0.15s ease;
+    margin-bottom: 2px;
+  }
+  .region-item:hover {
+    background: rgba(255, 255, 255, 0.82);
+    border-color: rgba(22, 36, 54, 0.09);
+  }
+  .region-item.active {
+    background: var(--ink);
+    color: #fff;
+    box-shadow: 0 3px 10px rgba(22, 36, 54, 0.18);
+  }
+  .region-swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    flex-shrink: 0;
+    border: 1px solid rgba(0, 0, 0, 0.14);
+  }
+  .region-num-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 21px;
+    height: 21px;
+    padding: 0 5px;
+    border-radius: 7px;
+    font-size: 11px;
+    font-weight: 800;
+    color: #fff;
+    flex-shrink: 0;
+  }
+  .region-item.active .region-num-badge {
+    box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.55);
+  }
+  .label-num {
+    display: inline-block;
+    font-weight: 900;
+    color: var(--accent);
+    margin-left: 3px;
+  }
+  .region-label.is-selected .label-num {
+    color: #93c5fd;
+  }
+  .drawer-footnote {
+    font-size: 10.5px;
+    color: var(--ink-muted);
+    padding: 8px 12px;
+    border-top: 1px solid rgba(22, 36, 54, 0.08);
+    background: rgba(248, 250, 252, 0.72);
+    line-height: 1.35;
+  }
+
+  .drawer-reopen-btn {
+    position: fixed;
+    top: 78px;
+    right: 16px;
+    z-index: 14;
+    padding: 8px 12px;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ink);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    transition: opacity 0.25s, transform 0.25s;
+  }
+  .drawer-reopen-btn.hidden {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateX(12px);
+  }
+
+  /* Left Floating Info Card (RTL End) */
+  .info-card {
+    position: fixed;
+    top: 76px;
+    left: 16px;
+    width: 318px;
+    max-height: calc(100vh - 150px);
+    overflow-y: auto;
+    background: var(--glass-bg-strong);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
+    padding: 18px 18px 16px;
+    z-index: 18;
+    transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.26s ease;
+  }
+  .info-card.hidden {
+    transform: translateX(-28px);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .info-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .super-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    font-weight: 800;
+    padding: 4px 10px;
+    border-radius: 999px;
+    color: #fff;
+  }
+  .close-btn {
+    border: none;
+    background: rgba(22, 36, 54, 0.07);
+    color: var(--ink-soft);
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    cursor: pointer;
+    font-size: 16px;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s;
+    flex-shrink: 0;
+  }
+  .close-btn:hover {
+    background: rgba(22, 36, 54, 0.14);
+    color: var(--ink);
+  }
+  .info-title {
+    font-size: 21px;
+    font-weight: 800;
+    color: var(--ink);
+    line-height: 1.2;
+    margin-bottom: 8px;
+  }
+  .elevation-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink-soft);
+    background: rgba(22, 36, 54, 0.055);
+    padding: 5px 10px;
+    border-radius: 9px;
+    margin-bottom: 14px;
+  }
+  .info-section-label {
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--ink-muted);
+    letter-spacing: 0.03em;
+    margin-bottom: 7px;
+  }
+  .feature-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .feature-list li {
+    position: relative;
+    padding-right: 16px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: #243447;
+  }
+  .feature-list li::before {
+    content: '';
+    position: absolute;
+    right: 0;
+    top: 7px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    opacity: 0.75;
+  }
+  .cities-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 14px;
+  }
+  .city-tag {
+    font-size: 12px;
+    font-weight: 600;
+    color: #7c4a03;
+    background: rgba(245, 158, 11, 0.14);
+    border: 1px solid rgba(217, 119, 6, 0.24);
+    padding: 3px 9px;
+    border-radius: 8px;
+  }
+  .info-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(22, 36, 54, 0.08);
+  }
+  .info-nav-btn {
+    flex: 1;
+    border: 1px solid rgba(22, 36, 54, 0.12);
+    background: rgba(22, 36, 54, 0.03);
+    color: var(--ink);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 7px 10px;
+    border-radius: 9px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .info-nav-btn:hover {
+    background: var(--ink);
+    color: #fff;
+  }
+
+  /* Longitudinal Strips Legend (Bottom-Center when active) */
+  .strips-legend {
+    position: fixed;
+    bottom: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    z-index: 16;
+    transition: opacity 0.28s, transform 0.28s;
+  }
+  .strips-legend.hidden {
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(-50%, 16px);
+  }
+  .strips-legend-title {
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--ink-soft);
+    padding-left: 6px;
+    border-left: 1px solid rgba(22, 36, 54, 0.12);
+  }
+  .strip-chip {
+    border: 1.5px solid transparent;
+    background: rgba(255, 255, 255, 0.72);
+    color: var(--ink);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 5px 11px;
+    border-radius: 999px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    transition: all 0.18s ease;
+  }
+  .strip-chip:hover {
+    background: #fff;
+    transform: translateY(-1px);
+  }
+  .strip-chip.focused {
+    background: var(--ink);
+    color: #fff;
+  }
+  .strip-dot {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+  }
+
+  /* Guided Tour Bar (Bottom-Center) */
+  .tour-bar {
+    position: fixed;
+    bottom: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(620px, calc(100vw - 40px));
+    background: var(--glass-bg-strong);
+    backdrop-filter: blur(18px);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
+    padding: 13px 16px;
+    z-index: 22;
+    transition: opacity 0.28s, transform 0.28s;
+  }
+  .tour-bar.hidden {
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(-50%, 20px);
+  }
+  .tour-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+  }
+  .tour-badge {
+    font-size: 11px;
+    font-weight: 800;
+    color: #9a531d;
+    background: rgba(196, 116, 57, 0.14);
+    padding: 3px 9px;
+    border-radius: 999px;
+  }
+  .tour-step-title {
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--ink);
+  }
+  .tour-narration {
+    font-size: 12.5px;
+    color: var(--ink-soft);
+    line-height: 1.45;
+    margin-bottom: 10px;
+  }
+  .tour-progress-track {
+    width: 100%;
+    height: 4px;
+    background: rgba(22, 36, 54, 0.1);
+    border-radius: 999px;
+    overflow: hidden;
+    margin-bottom: 10px;
+  }
+  .tour-progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #c47439, #d2962e);
+    border-radius: 999px;
+    transition: width 0.35s ease;
+  }
+  .tour-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .tour-btn {
+    border: 1px solid rgba(22, 36, 54, 0.12);
+    background: rgba(255, 255, 255, 0.8);
+    color: var(--ink);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 6px 13px;
+    border-radius: 9px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .tour-btn:hover {
+    background: var(--ink);
+    color: #fff;
+  }
+  .tour-btn.primary {
+    background: var(--ink);
+    color: #fff;
+    border-color: var(--ink);
+  }
+
+  /* Quiz HUD (Bottom-Center) */
+  .quiz-hud {
+    position: fixed;
+    bottom: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(560px, calc(100vw - 36px));
+    background: var(--glass-bg-strong);
+    backdrop-filter: blur(18px);
+    border: 1px solid rgba(29, 111, 165, 0.22);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
+    padding: 14px 18px;
+    z-index: 22;
+    transition: opacity 0.28s, transform 0.28s;
+  }
+  .quiz-hud.hidden {
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(-50%, 20px);
+  }
+  .quiz-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink-soft);
+  }
+  .quiz-stats {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .stat-pill {
+    background: rgba(22, 36, 54, 0.06);
+    padding: 3px 9px;
+    border-radius: 999px;
+  }
+  .stat-pill.score {
+    background: var(--good-bg);
+    color: var(--good);
+  }
+  .quiz-question {
+    font-size: 18px;
+    font-weight: 800;
+    color: var(--ink);
+    margin-bottom: 8px;
+    line-height: 1.3;
+  }
+  .quiz-feedback {
+    font-size: 13px;
+    font-weight: 700;
+    padding: 7px 11px;
+    border-radius: 10px;
+    margin-bottom: 10px;
+    display: none;
+  }
+  .quiz-feedback.show {
+    display: block;
+  }
+  .quiz-feedback.good {
+    background: var(--good-bg);
+    color: var(--good);
+  }
+  .quiz-feedback.bad {
+    background: var(--bad-bg);
+    color: var(--bad);
+  }
+  .quiz-feedback.hint {
+    background: rgba(217, 119, 6, 0.13);
+    color: #92400e;
+  }
+  .quiz-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .quiz-btn {
+    border: 1px solid rgba(22, 36, 54, 0.14);
+    background: #fff;
+    color: var(--ink);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 6px 12px;
+    border-radius: 9px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .quiz-btn:hover {
+    background: var(--ink);
+    color: #fff;
+  }
+  .quiz-btn.hint-btn {
+    border-color: rgba(217, 119, 6, 0.35);
+    color: #9a531d;
+    background: rgba(245, 158, 11, 0.09);
+  }
+  .quiz-btn.hint-btn:hover {
+    background: #d97706;
+    color: #fff;
+  }
+
+  /* Quiz Result Modal */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 29, 48, 0.36);
+    backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 40;
+    transition: opacity 0.25s;
+  }
+  .modal-backdrop.hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .result-modal {
+    width: min(460px, calc(100vw - 32px));
+    max-height: calc(100vh - 48px);
+    overflow-y: auto;
+    background: #fff;
+    border-radius: 24px;
+    box-shadow: var(--shadow-lg);
+    padding: 24px;
+    text-align: center;
+  }
+  .result-score-ring {
+    width: 96px;
+    height: 96px;
+    margin: 0 auto 12px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #1d6fa5, #2b9a72);
+    color: #fff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 10px 26px rgba(29, 111, 165, 0.28);
+  }
+  .result-pct {
+    font-size: 27px;
+    font-weight: 900;
+    line-height: 1;
+  }
+  .result-frac {
+    font-size: 12px;
+    opacity: 0.9;
+    margin-top: 2px;
+  }
+  .result-title {
+    font-size: 21px;
+    font-weight: 800;
+    margin-bottom: 4px;
+  }
+  .result-sub {
+    font-size: 13.5px;
+    color: var(--ink-soft);
+    margin-bottom: 16px;
+  }
+  .review-box {
+    text-align: right;
+    background: #f8fafc;
+    border: 1px solid rgba(22, 36, 54, 0.08);
+    border-radius: 14px;
+    padding: 12px 14px;
+    margin-bottom: 18px;
+  }
+  .review-box h3 {
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--ink);
+    margin-bottom: 8px;
+  }
+  .review-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .review-chip {
+    border: 1px solid rgba(194, 65, 12, 0.26);
+    background: rgba(255, 247, 237, 0.95);
+    color: #9a3412;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 5px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .review-chip:hover {
+    background: #c2410c;
+    color: #fff;
+  }
+  .modal-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  .modal-btn {
+    border: none;
+    font-family: inherit;
+    font-size: 13.5px;
+    font-weight: 700;
+    padding: 10px 18px;
+    border-radius: 11px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .modal-btn.primary {
+    background: var(--ink);
+    color: #fff;
+  }
+  .modal-btn.primary:hover {
+    background: #1d6fa5;
+  }
+  .modal-btn.secondary {
+    background: rgba(22, 36, 54, 0.08);
+    color: var(--ink);
+  }
+  .modal-btn.secondary:hover {
+    background: rgba(22, 36, 54, 0.14);
+  }
+
+  /* Bottom-Right Controls Hint & Compass */
+  .bottom-right-hud {
+    position: fixed;
+    bottom: 16px;
+    right: 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    z-index: 12;
+  }
+  .compass-pill {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    position: relative;
+  }
+  .compass-needle {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.08s linear;
+  }
+  .compass-n {
+    font-size: 10px;
+    font-weight: 900;
+    color: #dc2626;
+    line-height: 1;
+  }
+  .compass-arrow {
+    width: 0;
+    height: 0;
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-bottom: 9px solid #dc2626;
+    margin-bottom: 1px;
+  }
+  .compass-arrow-s {
+    width: 0;
+    height: 0;
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-top: 7px solid #64748b;
+  }
+  .controls-hint {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--ink-soft);
+    padding: 7px 12px;
+    border-radius: 11px;
+  }
+  .drag-mode-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 11px;
+  }
+  .drag-mode-btn {
+    border: none;
+    background: transparent;
+    color: var(--ink-soft);
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 4px 9px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    white-space: nowrap;
+  }
+  .drag-mode-btn:hover {
+    color: var(--ink);
+  }
+  .drag-mode-btn.active {
+    background: var(--ink);
+    color: #fff;
+  }
+
+  /* Hover Tooltip (subtle floating name in study/strips mode when labels are hidden) */
+  .hover-tooltip {
+    position: fixed;
+    z-index: 30;
+    pointer-events: none;
+    background: rgba(22, 36, 54, 0.9);
+    color: #fff;
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 5px 11px;
+    border-radius: 9px;
+    box-shadow: 0 6px 18px rgba(15, 25, 40, 0.25);
+    opacity: 0;
+    transform: translate(-50%, -135%);
+    transition: opacity 0.14s ease;
+    white-space: nowrap;
+  }
+  .hover-tooltip.show {
+    opacity: 1;
+  }
+
+  /* Offline / Load Error Banner */
+  #load-error {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: #eef6ff;
+    padding: 24px;
+    text-align: center;
+  }
+  #load-error .err-box {
+    max-width: 440px;
+    background: #fff;
+    padding: 24px;
+    border-radius: 18px;
+    box-shadow: var(--shadow-lg);
+  }
+
+  @media (max-width: 960px) {
+    .brand-sub { display: none; }
+    .controls-hint { display: none; }
+    .regions-drawer { width: 205px; }
+    .info-card { width: 278px; }
+    .mode-btn { padding: 6px 10px; font-size: 12px; }
+  }
+  @media (max-width: 720px) {
+    .top-bar { flex-wrap: wrap; gap: 8px; }
+    .brand-pill { display: none; }
+    .regions-drawer { top: 118px; }
+    .info-card { top: 118px; left: 10px; width: calc(100vw - 20px); max-height: 44vh; }
+  }
+</style>
+</head>
+<body>
+
+<div id="canvas-wrap"></div>
+<div id="labels-layer"></div>
+<div id="hover-tooltip" class="hover-tooltip"></div>
+
+<div id="ui-layer">
+  <!-- Top Floating Navigation Bar -->
+  <header class="top-bar">
+    <div class="glass-pill brand-pill">
+      <div class="brand-icon" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 18l5-10 4 6 3-4 6 8H3z"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-title">יחידות הנוף בישראל · 3D</div>
+        <div class="brand-sub">אטלס תבליט אינטראקטיבי לפי תוכנית משרד החינוך</div>
+      </div>
+    </div>
+
+    <nav class="glass-pill mode-tabs" aria-label="מצבי למידה ותרגול">
+      <button class="mode-btn active" id="btn-mode-study" data-mode="study">מצב למידה</button>
+      <button class="mode-btn" id="btn-mode-strips" data-mode="strips">רצועות האורך</button>
+      <button class="mode-btn" id="btn-mode-tour" data-mode="tour">סיור מצפון לדרום</button>
+      <button class="mode-btn" id="btn-mode-quiz" data-mode="quiz">בחן את עצמך</button>
+    </nav>
+
+    <div class="glass-pill toggles-pill">
+      <button class="toggle-chip on" id="toggle-regions" title="הצג או הסתר שמות יחידות הנוף">
+        <span class="toggle-dot"></span>
+        שמות היחידות
+      </button>
+      <button class="toggle-chip on" id="toggle-cities" title="הצג או הסתר ערים מרכזיות">
+        <span class="toggle-dot"></span>
+        ערים
+      </button>
+      <button class="icon-btn" id="btn-reset-view" title="איפוס זווית מצלמה">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Right Collapsible Sidebar (Regions List) -->
+  <aside class="regions-drawer" id="regions-drawer" aria-label="רשימת יחידות הנוף בישראל">
+    <div class="drawer-header">
+      <h2>יחידות הנוף</h2>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <span class="drawer-count">16</span>
+        <button class="close-btn" id="btn-collapse-drawer" title="הסתר רשימה">›</button>
+      </div>
+    </div>
+    <div class="drawer-scroll" id="regions-list"></div>
+    <div class="drawer-footnote">* שם יחידת נוף: <strong>צורת נוף + שם האזור</strong></div>
+  </aside>
+
+  <button class="glass-pill drawer-reopen-btn hidden" id="btn-open-drawer">
+    <span>☰</span>
+    <span>יחידות הנוף</span>
+  </button>
+
+  <!-- Left Floating Region Info Card -->
+  <section class="info-card hidden" id="info-card" aria-live="polite">
+    <div class="info-top">
+      <span class="super-badge" id="card-super-badge"></span>
+      <button class="close-btn" id="btn-close-card" title="סגור כרטיסייה">×</button>
+    </div>
+    <h2 class="info-title" id="card-title"></h2>
+    <div class="elevation-pill" id="card-elevation"></div>
+    <div class="info-section-label">מאפיינים גיאוגרפיים בולטים</div>
+    <ul class="feature-list" id="card-features"></ul>
+    <div class="info-section-label">ערים ואתרים מרכזיים</div>
+    <div class="cities-wrap" id="card-cities"></div>
+    <div class="info-nav">
+      <button class="info-nav-btn" id="btn-prev-region">→ היחידה הקודמת</button>
+      <button class="info-nav-btn" id="btn-next-region">היחידה הבאה ←</button>
+    </div>
+  </section>
+
+  <!-- Longitudinal Strips Legend -->
+  <div class="glass-pill strips-legend hidden" id="strips-legend">
+    <span class="strips-legend-title">4 רצועות האורך</span>
+    <button class="strip-chip" data-strip="coast"><span class="strip-dot" style="background:var(--strip-coast)"></span>מישור החוף</button>
+    <button class="strip-chip" data-strip="mountain"><span class="strip-dot" style="background:var(--strip-mountain)"></span>ההר</button>
+    <button class="strip-chip" data-strip="rift"><span class="strip-dot" style="background:var(--strip-rift)"></span>הבקע</button>
+    <button class="strip-chip" data-strip="negev"><span class="strip-dot" style="background:var(--strip-negev)"></span>הנגב</button>
+  </div>
+
+  <!-- Guided Tour HUD -->
+  <div class="tour-bar hidden" id="tour-bar">
+    <div class="tour-top">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span class="tour-badge" id="tour-step-badge">תחנה 1 מתוך 16</span>
+        <span class="tour-step-title" id="tour-step-title"></span>
+      </div>
+      <button class="close-btn" id="btn-exit-tour" title="סיום סיור">×</button>
+    </div>
+    <div class="tour-narration" id="tour-narration"></div>
+    <div class="tour-progress-track"><div class="tour-progress-fill" id="tour-progress-fill"></div></div>
+    <div class="tour-controls">
+      <div style="display:flex;gap:6px;">
+        <button class="tour-btn" id="btn-tour-prev">→ הקודם</button>
+        <button class="tour-btn primary" id="btn-tour-playpause">⏸ השהה</button>
+        <button class="tour-btn" id="btn-tour-next">הבא ←</button>
+      </div>
+      <span style="font-size:11.5px;color:var(--ink-muted);font-weight:600;">טיסה מודרכת מצפון לדרום</span>
+    </div>
+  </div>
+
+  <!-- Quiz Mode HUD -->
+  <div class="quiz-hud hidden" id="quiz-hud">
+    <div class="quiz-meta">
+      <span id="quiz-progress">שאלה 1 מתוך 16</span>
+      <div class="quiz-stats">
+        <span class="stat-pill score" id="quiz-score">ניקוד: 0</span>
+        <span class="stat-pill" id="quiz-streak">רצף: 0</span>
+      </div>
+    </div>
+    <div class="quiz-question" id="quiz-question">איפה נמצאת שפלת יהודה?</div>
+    <div class="quiz-feedback" id="quiz-feedback"></div>
+    <div class="quiz-actions">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="quiz-btn hint-btn" id="btn-quiz-hint">💡 בקש רמז</button>
+        <button class="quiz-btn" id="btn-quiz-reveal">הצג תשובה ודלג</button>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button class="quiz-btn" id="btn-quiz-restart">בוחן חדש</button>
+        <button class="quiz-btn" id="btn-quiz-exit">יציאה</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom-Right Compass, Drag Mode Switcher & Controls Hint -->
+  <div class="bottom-right-hud">
+    <div class="glass-pill compass-pill" id="btn-compass" title="לחץ ליישור צפונה">
+      <div class="compass-needle" id="compass-needle">
+        <span class="compass-n">צ</span>
+        <div class="compass-arrow"></div>
+        <div class="compass-arrow-s"></div>
+      </div>
+    </div>
+    <div class="glass-pill drag-mode-pill" title="בחר פעולת גרירה בלחיצה שמאלית">
+      <button class="drag-mode-btn active" id="btn-drag-pan" data-drag="pan">✋ הזזה</button>
+      <button class="drag-mode-btn" id="btn-drag-orbit" data-drag="orbit">↻ סיבוב</button>
+    </div>
+    <div class="glass-pill controls-hint" id="controls-hint">גרירה: הזזת מפה · גרירה ימנית: סיבוב תלת-ממד · גלגלת: זום</div>
+  </div>
+</div>
+
+<!-- Quiz Results Modal -->
+<div class="modal-backdrop hidden" id="result-modal-backdrop">
+  <div class="result-modal">
+    <div class="result-score-ring">
+      <div class="result-pct" id="res-pct">100%</div>
+      <div class="result-frac" id="res-frac">16 / 16</div>
+    </div>
+    <h2 class="result-title" id="res-title">כל הכבוד!</h2>
+    <p class="result-sub" id="res-sub"></p>
+    <div class="review-box" id="res-review-box">
+      <h3>חבלים שכדאי לחזור עליהם (לחץ ללמידה):</h3>
+      <div class="review-chips" id="res-review-chips"></div>
+    </div>
+    <div class="modal-actions">
+      <button class="modal-btn primary" id="btn-res-retry-mistakes" style="display:none;">תרגל את הטעויות</button>
+      <button class="modal-btn primary" id="btn-res-new">בוחן חדש (כל החבלים)</button>
+      <button class="modal-btn secondary" id="btn-res-study">חזרה למצב למידה</button>
+    </div>
+  </div>
+</div>
+
+<div id="load-error">
+  <div class="err-box">
+    <h2 style="margin-bottom:8px;">לא ניתן לטעון את מנוע התלת-ממד</h2>
+    <p style="font-size:14px;color:#4a5c72;line-height:1.6;">כדי להציג את המפה התלת-ממדית נדרש חיבור אינטרנט לטעינת ספריית Three.js. בדוק את החיבור ורענן את הדף.</p>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function() {
+  'use strict';
+
+  if (typeof THREE === 'undefined') {
+    document.getElementById('load-error').style.display = 'flex';
+    return;
+  }
+
+  /* ============================================================================
+     1. COORDINATE PROJECTION & GEOGRAPHIC CONSTANTS
+     ============================================================================ */
+  const LON0 = 35.05;
+  const LAT0 = 31.42;
+  const SCALE_LAT = 10.0;
+  const SCALE_LON = 10.0 * Math.cos(LAT0 * Math.PI / 180); // ~8.533
+
+  function geoToXZ(lon, lat) {
+    return [
+      (lon - LON0) * SCALE_LON,
+      -(lat - LAT0) * SCALE_LAT
+    ];
+  }
+
+  function xzToGeo(x, z) {
+    return [
+      LON0 + x / SCALE_LON,
+      LAT0 - z / SCALE_LAT
+    ];
+  }
+
+  /* ============================================================================
+     2. DETERMINISTIC PROCEDURAL NOISE (2D Value/Simplex-style Smooth fBM)
+     ============================================================================ */
+  function hash2(ix, iy) {
+    let n = Math.sin(ix * 127.1 + iy * 311.7) * 43758.5453123;
+    return n - Math.floor(n);
+  }
+
+  function valueNoise(x, y) {
+    const ix = Math.floor(x), iy = Math.floor(y);
+    const fx = x - ix, fy = y - iy;
+    const ux = fx * fx * (3 - 2 * fx);
+    const uy = fy * fy * (3 - 2 * fy);
+    const a = hash2(ix, iy);
+    const b = hash2(ix + 1, iy);
+    const c = hash2(ix, iy + 1);
+    const d = hash2(ix + 1, iy + 1);
+    return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+  }
+
+  function fbm(x, y, octaves) {
+    let val = 0, amp = 0.5, freq = 1;
+    for (let i = 0; i < octaves; i++) {
+      val += amp * (valueNoise(x * freq, y * freq) * 2 - 1);
+      freq *= 2.04;
+      amp *= 0.5;
+    }
+    return val;
+  }
+
+  function ridgedFbm(x, y, octaves) {
+    let val = 0, amp = 0.5, freq = 1;
+    for (let i = 0; i < octaves; i++) {
+      const n = 1 - Math.abs(valueNoise(x * freq, y * freq) * 2 - 1);
+      val += amp * n * n;
+      freq *= 2.1;
+      amp *= 0.48;
+    }
+    return val;
+  }
+
+  function gauss(lon, lat, cLon, cLat, sLon, sLat, rot) {
+    let dx = lon - cLon;
+    let dy = lat - cLat;
+    if (rot) {
+      const c = Math.cos(rot), s = Math.sin(rot);
+      const rx = dx * c - dy * s;
+      const ry = dx * s + dy * c;
+      dx = rx; dy = ry;
+    }
+    const q = (dx * dx) / (sLon * sLon) + (dy * dy) / (sLat * sLat);
+    return Math.exp(-0.5 * q);
+  }
+
+  function smoothstep(edge0, edge1, x) {
+    const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+    return t * t * (3 - 2 * t);
+  }
+
+  function distPointToSeg(px, py, ax, ay, bx, by) {
+    const dx = bx - ax, dy = by - ay;
+    const lenSq = dx * dx + dy * dy;
+    let t = lenSq > 1e-12 ? ((px - ax) * dx + (py - ay) * dy) / lenSq : 0;
+    t = Math.max(0, Math.min(1, t));
+    const cx = ax + t * dx, cy = ay + t * dy;
+    return Math.hypot(px - cx, py - cy);
+  }
+
+  function distToPolyline(lon, lat, pts) {
+    let best = 1e9;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const d = distPointToSeg(lon, lat, pts[i][0], pts[i][1], pts[i+1][0], pts[i+1][1]);
+      if (d < best) best = d;
+    }
+    return best;
+  }
+
+  /* ============================================================================
+     3. MASTER TOPOLOGY: EXACT 16 OFFICIAL MINISTRY OF EDUCATION LANDSCAPE UNITS
+     ============================================================================ */
+  const V = {
+    // Mediterranean Coastline (North to South)
+    C_ROSH:  [35.104, 33.093],
+    C_NAH:   [35.090, 33.005],
+    C_ACRE:  [35.070, 32.922],
+    C_BAY:   [35.058, 32.825],
+    C_CAR_N: [34.968, 32.832],
+    C_CAR_S: [34.932, 32.660],
+    C_TAN:   [34.900, 32.540],
+    C_HAD:   [34.878, 32.440],
+    C_NET:   [34.844, 32.330],
+    C_HER:   [34.795, 32.170],
+    C_YAR:   [34.775, 32.100],
+    C_TLV:   [34.752, 32.045],
+    C_PAL:   [34.700, 31.925],
+    C_ASD:   [34.635, 31.805],
+    C_ASK:   [34.545, 31.665],
+    C_GAZ:   [34.430, 31.515],
+    C_RAF:   [34.220, 31.320],
+
+    // Northern & Eastern International Borders
+    N_BIR:   [35.330, 33.075],
+    N_MET_W: [35.535, 33.120],
+    N_MET:   [35.575, 33.285],
+    N_DAN:   [35.665, 33.255],
+    N_HERM:  [35.815, 33.320],
+    E_GOL1:  [35.870, 33.130],
+    E_GOL2:  [35.865, 32.950],
+    E_GOL3:  [35.800, 32.780],
+    E_YAR:   [35.675, 32.695],
+    E_KIN_S: [35.590, 32.705],
+    E_BS:    [35.575, 32.480],
+    E_JV1:   [35.555, 32.200],
+    E_JV2:   [35.545, 31.950],
+    E_DS_N:  [35.525, 31.770],
+    E_DS_M:  [35.505, 31.420],
+    E_DS_S:  [35.420, 31.040],
+    E_ARA1:  [35.310, 30.780],
+    E_ARA2:  [35.200, 30.420],
+    E_ARA3:  [35.100, 30.020],
+    E_EIL_E: [34.980, 29.545],
+    E_EIL_W: [34.900, 29.490],
+
+    // Western Egypt Border
+    W_NN_CN: [34.480, 30.730],
+    W_HARIF: [34.565, 30.480],
+    W_CN_SN: [34.680, 30.140],
+
+    // Internal Shared Junctions
+    J_NC_UG:         [35.175, 33.085],
+    J_UG_LG_W:       [35.155, 32.920],
+    J_UG_LG_HULA:    [35.515, 32.905],
+    J_GOL_HULA_JV:   [35.645, 32.895],
+    J_NC_LG_JZ:      [35.115, 32.790],
+    J_NC_JZ_CAR:     [35.075, 32.780],
+    J_CAR_JZ_SAM:    [35.140, 32.555],
+    J_COAST_CAR_SAM: [35.025, 32.570],
+    J_LG_JZ_JV:      [35.485, 32.645],
+    J_JZ_SAM_JV:     [35.460, 32.505],
+    J_COAST_SAM_SHF: [34.950, 31.950],
+    J_SAM_SHF_JM:    [35.035, 31.945],
+    J_SAM_JM_JV:     [35.425, 31.925],
+    J_JM_JV_DS:      [35.430, 31.765],
+    J_COAST_SHF_NN:  [34.725, 31.425],
+    J_SHF_JM_NN:     [34.890, 31.385],
+    J_JM_DS_NN:      [35.340, 31.220],
+    J_NN_DS_ARA:     [35.355, 31.055],
+    J_NN_CN_ARA:     [35.225, 30.860],
+    J_CN_SN_ARA:     [35.095, 30.310],
+    J_SN_ARA_S:      [34.935, 29.555]
+  };
+
+  // Shared edge polylines (defined ONCE so adjacent regions interlock with zero gaps)
+  const CHAINS = {
+    // Coastlines
+    coast_north:  [V.C_ROSH, V.C_NAH, V.C_ACRE, [35.080, 32.875], V.C_BAY, [35.015, 32.825], V.C_CAR_N],
+    coast_carmel: [V.C_CAR_N, [34.950, 32.780], [34.938, 32.720], V.C_CAR_S],
+    coast_main:   [V.C_CAR_S, [34.920, 32.600], V.C_TAN, V.C_HAD, V.C_NET, [34.822, 32.250], V.C_HER, V.C_YAR, V.C_TLV, V.C_PAL, V.C_ASD, V.C_ASK, V.C_GAZ, [34.325, 31.420], V.C_RAF],
+    coast_eilat_w:[V.E_EIL_W, V.J_SN_ARA_S],
+    coast_eilat_e:[V.J_SN_ARA_S, V.E_EIL_E],
+
+    // International Borders
+    border_leb_nc:       [V.C_ROSH, V.J_NC_UG],
+    border_leb_ug:       [V.J_NC_UG, V.N_BIR, [35.440, 33.095], V.N_MET_W],
+    border_hula_n:       [V.N_MET_W, [35.548, 33.210], V.N_MET, [35.620, 33.275], V.N_DAN],
+    border_golan_outer:  [V.N_DAN, [35.745, 33.305], V.N_HERM, [35.855, 33.230], V.E_GOL1, V.E_GOL2, [35.838, 32.860], V.E_GOL3, [35.745, 32.735], V.E_YAR],
+    border_jordan_jv:    [V.E_YAR, V.E_KIN_S, [35.582, 32.595], V.E_BS, [35.566, 32.340], V.E_JV1, V.E_JV2, V.E_DS_N],
+    border_jordan_ds:    [V.E_DS_N, [35.520, 31.600], V.E_DS_M, [35.470, 31.230], V.E_DS_S],
+    border_jordan_arava: [V.E_DS_S, V.E_ARA1, V.E_ARA2, V.E_ARA3, [35.035, 29.780], V.E_EIL_E],
+    border_egypt_nn:     [V.C_RAF, [34.350, 31.025], V.W_NN_CN],
+    border_egypt_cn:     [V.W_NN_CN, V.W_HARIF, V.W_CN_SN],
+    border_egypt_sn:     [V.W_CN_SN, [34.790, 29.820], V.E_EIL_W],
+
+    // Internal Shared Borders
+    golan_hula:  [V.N_DAN, [35.650, 33.100], [35.647, 32.980], V.J_GOL_HULA_JV],
+    golan_jv:    [V.J_GOL_HULA_JV, [35.645, 32.820], [35.645, 32.740], V.E_YAR],
+    hula_jv:     [V.J_UG_LG_HULA, [35.580, 32.900], V.J_GOL_HULA_JV],
+    ug_hula:     [V.N_MET_W, [35.530, 33.015], V.J_UG_LG_HULA],
+    ug_lg:       [V.J_UG_LG_W, [35.280, 32.922], [35.400, 32.915], V.J_UG_LG_HULA],
+    nc_ug:       [V.J_NC_UG, [35.168, 33.000], V.J_UG_LG_W],
+    nc_lg:       [V.J_UG_LG_W, [35.140, 32.855], V.J_NC_LG_JZ],
+    nc_jz:       [V.J_NC_LG_JZ, V.J_NC_JZ_CAR],
+    nc_car_n:    [V.C_CAR_N, [35.022, 32.805], V.J_NC_JZ_CAR],
+    coast_car_s: [V.C_CAR_S, [34.980, 32.610], V.J_COAST_CAR_SAM],
+    car_jz:      [V.J_NC_JZ_CAR, [35.120, 32.685], [35.155, 32.610], V.J_CAR_JZ_SAM],
+    car_sam:     [V.J_COAST_CAR_SAM, V.J_CAR_JZ_SAM],
+    lg_jv:       [V.J_UG_LG_HULA, [35.502, 32.800], [35.495, 32.720], V.J_LG_JZ_JV],
+    lg_jz:       [V.J_NC_LG_JZ, [35.225, 32.715], [35.345, 32.685], V.J_LG_JZ_JV],
+    jz_jv:       [V.J_LG_JZ_JV, [35.474, 32.575], V.J_JZ_SAM_JV],
+    jz_sam:      [V.J_CAR_JZ_SAM, [35.275, 32.515], [35.390, 32.530], V.J_JZ_SAM_JV],
+    coast_sam:   [V.J_COAST_CAR_SAM, [35.020, 32.390], [34.995, 32.220], [34.970, 32.085], V.J_COAST_SAM_SHF],
+    coast_shf:   [V.J_COAST_SAM_SHF, [34.875, 31.815], [34.800, 31.630], V.J_COAST_SHF_NN],
+    coast_nn:    [V.J_COAST_SHF_NN, [34.485, 31.380], V.C_RAF],
+    sam_jv:      [V.J_JZ_SAM_JV, [35.448, 32.310], [35.435, 32.110], V.J_SAM_JM_JV],
+    sam_shf:     [V.J_COAST_SAM_SHF, V.J_SAM_SHF_JM],
+    sam_jm:      [V.J_SAM_SHF_JM, [35.170, 31.940], [35.310, 31.930], V.J_SAM_JM_JV],
+    shf_jm:      [V.J_SAM_SHF_JM, [35.015, 31.780], [34.968, 31.590], V.J_SHF_JM_NN],
+    shf_nn:      [V.J_COAST_SHF_NN, V.J_SHF_JM_NN],
+    jm_jv:       [V.J_SAM_JM_JV, V.J_JM_JV_DS],
+    jv_ds:       [V.J_JM_JV_DS, V.E_DS_N],
+    jm_ds:       [V.J_JM_JV_DS, [35.405, 31.600], [35.388, 31.430], [35.365, 31.310], V.J_JM_DS_NN],
+    jm_nn:       [V.J_SHF_JM_NN, [35.040, 31.360], [35.205, 31.300], V.J_JM_DS_NN],
+    nn_ds:       [V.J_JM_DS_NN, [35.350, 31.140], V.J_NN_DS_ARA],
+    ds_ara:      [V.J_NN_DS_ARA, V.E_DS_S],
+    nn_ara:      [V.J_NN_DS_ARA, [35.290, 30.960], V.J_NN_CN_ARA],
+    nn_cn:       [V.W_NN_CN, [34.720, 30.770], [34.990, 30.830], V.J_NN_CN_ARA],
+    cn_ara:      [V.J_NN_CN_ARA, [35.160, 30.580], V.J_CN_SN_ARA],
+    cn_sn:       [V.W_CN_SN, [34.855, 30.345], [34.985, 30.365], V.J_CN_SN_ARA],
+    sn_ara:      [V.J_CN_SN_ARA, [35.020, 30.000], [34.958, 29.740], V.J_SN_ARA_S]
+  };
+
+  function assemblePolygon(chainSpecs) {
+    const ring = [];
+    for (const spec of chainSpecs) {
+      const rev = spec.startsWith('-');
+      const key = rev ? spec.slice(1) : spec;
+      const pts = CHAINS[key];
+      const ordered = rev ? [...pts].reverse() : pts;
+      for (let i = 0; i < ordered.length; i++) {
+        if (ring.length > 0 && i === 0) continue;
+        ring.push(ordered[i]);
+      }
+    }
+    if (ring.length > 1) {
+      const a = ring[0], b = ring[ring.length - 1];
+      if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6) ring.pop();
+    }
+    return ring;
+  }
+
+  /* ============================================================================
+     4. SUPER-REGIONS & ALL 16 OFFICIAL LANDSCAPE UNITS (1–16)
+     ============================================================================ */
+  const SUPER_REGIONS = {
+    coast:    { name: 'מישור החוף', color: '#2b9a72', hex: 0x34a87d },
+    mountain: { name: 'ההר',        color: '#c47439', hex: 0xc97b42 },
+    rift:     { name: 'הבקע',       color: '#2e74c2', hex: 0x3a82d1 },
+    negev:    { name: 'הנגב',       color: '#d2962e', hex: 0xd9a13b }
+  };
+
+  const REGIONS_DATA = [
+    {
+      id: 'golan',
+      num: 1,
+      name: 'רמת הגולן',
+      shortName: 'רמת הגולן',
+      landform: 'רמה געשית (והר החרמון)',
+      superRegion: 'mountain',
+      tourOrder: 1,
+      baseColor: '#7f9959',
+      elevation: '400–1,200 מ\' · החרמון 2,224 מ\'',
+      labelPos: [35.765, 33.025],
+      cameraTarget: [35.75, 33.03],
+      cameraDist: 14.5,
+      question: 'איפה נמצאת רמת הגולן?',
+      hint: 'רמת בזלת געשית גבוהה בצפון-מזרח הארץ, ממזרח לעמק החולה ולכנרת, וכוללת בצפונה את החרמון.',
+      tourNote: 'יחידה 1 – רמת הגולן: רמת בזלת געשית מוגבהת בצפון-מזרח הארץ, עם תלי געש כבויים ורכס החרמון המושלג.',
+      features: [
+        'רמה געשית שטוחה ברובה מסלעי בזלת כהים, עם תלי געש כבויים (הר בנטל, אביטל) ומפלי מים.',
+        'בצפונה מתנשא רכס החרמון הגירני (2,224 מ\'), וממערבה מדרון תלול היורד אל עמק החולה והכנרת.',
+        'אקלים ים-תיכוני קריר וגשום עם שלג בחורף, ומקורות המים העיקריים של נהר הירדן.'
+      ],
+      cities: ['קצרין', 'מג\'דל שמס', 'מרום גולן']
+    },
+    {
+      id: 'hula',
+      num: 2,
+      name: 'עמק החולה',
+      shortName: 'עמק החולה',
+      landform: 'עמק (שקע טקטוני)',
+      superRegion: 'rift',
+      tourOrder: 2,
+      baseColor: '#5e9678',
+      elevation: 'כ-70 מ\' מעל פני הים',
+      labelPos: [35.595, 33.085],
+      cameraTarget: [35.60, 33.09],
+      cameraDist: 13.5,
+      question: 'איפה נמצא עמק החולה?',
+      hint: 'העמק הצפוני ביותר של הבקע הסורי-אפריקאי – שוכן בין הרי הגליל העליון במערב לרמת הגולן במזרח, צפונית לכנרת.',
+      tourNote: 'יחידה 2 – עמק החולה: העמק הפורה הצפוני בבקע הסורי-אפריקאי, שבו מתאחדים מקורות נהר הירדן בדרכם לכנרת.',
+      features: [
+        'היחידה הצפונית ביותר של הבקע הסורי-אפריקאי בישראל, בין הרי הגליל העליון לרמת הגולן.',
+        'עמק שטוח, עשיר במים ובקרקע פורייה שבה מתאחדים מקורות הירדן (דן, חצבאני ובניאס).',
+        'בעבר הייתה בו ימת החולה והביצות; היום נמצא בו אגמון החולה – תחנה מרכזית לנדידת ציפורים.'
+      ],
+      cities: ['קריית שמונה', 'מטולה', 'יסוד המעלה']
+    },
+    {
+      id: 'upper_galilee',
+      num: 3,
+      name: 'הרי הגליל העליון',
+      shortName: 'הרי הגליל העליון',
+      landform: 'הרים גבוהים ותלולים',
+      superRegion: 'mountain',
+      tourOrder: 3,
+      baseColor: '#5c8c53',
+      elevation: 'עד 1,208 מ\' (הר מירון)',
+      labelPos: [35.345, 33.005],
+      cameraTarget: [35.35, 33.00],
+      cameraDist: 14.0,
+      question: 'איפה נמצאים הרי הגליל העליון?',
+      hint: 'חבל הרים גבוה, מיוער וגשום בצפון הארץ, בין מישור החוף במערב לעמק החולה במזרח.',
+      tourNote: 'יחידה 3 – הרי הגליל העליון: פסגות גיר גבוהות ומיוערות (הר מירון 1,208 מ\') ומהאזורים הגשומים בישראל.',
+      features: [
+        'רכסי הרים גבוהים ותלולים מסלעי גיר ודולומיט, מבותרים בנחלים עמוקים ובחורש ים-תיכוני צפוף.',
+        'הפסגה הגבוהה ממערב לירדן היא הר מירון (1,208 מ\'), ובמזרחו רכס הרי נפתלי מעל עמק החולה.',
+        'אקלים ים-תיכוני הררי קריר ומהגשומים בישראל (800–1,000 מ"מ גשם בשנה).'
+      ],
+      cities: ['צפת', 'כרמיאל', 'מעלות-תרשיחא']
+    },
+    {
+      id: 'lower_galilee',
+      num: 4,
+      name: 'הרי הגליל התחתון',
+      shortName: 'הרי הגליל התחתון',
+      landform: 'הרים נמוכים ועמקים',
+      superRegion: 'mountain',
+      tourOrder: 4,
+      baseColor: '#76a05d',
+      elevation: '200–588 מ\' (הר תבור)',
+      labelPos: [35.335, 32.800],
+      cameraTarget: [35.33, 32.80],
+      cameraDist: 14.0,
+      question: 'איפה נמצאים הרי הגליל התחתון?',
+      hint: 'רכסים נמוכים ועמקים פנימיים בצפון הארץ, בין הרי הגליל העליון בצפון לעמק יזרעאל בדרום.',
+      tourNote: 'יחידה 4 – הרי הגליל התחתון: רכסים מתונים ממזרח למערב, בקעות פוריות (בית נטופה) והר תבור הבודד.',
+      features: [
+        'רכסי הרים מתונים ונמוכים יותר מהגליל העליון, המשתרעים ממזרח למערב וביניהם בקעות פוריות.',
+        'בולט בדרומו הר תבור הבודד והמעוגל (588 מ\') ורכס הרי נצרת.',
+        'אקלים ים-תיכוני נוח (500–650 מ"מ גשם) המתאים לחקלאות, כרמי זיתים ומטעים.'
+      ],
+      cities: ['נצרת', 'נוף הגליל', 'סח\'נין', 'שפרעם']
+    },
+    {
+      id: 'jezreel',
+      num: 5,
+      name: 'עמק יזרעאל',
+      shortName: 'עמק יזרעאל',
+      landform: 'עמק פנימי רחב',
+      superRegion: 'mountain',
+      tourOrder: 5,
+      baseColor: '#9db868',
+      elevation: '50–100 מ\' (שטוח ופורה)',
+      labelPos: [35.295, 32.600],
+      cameraTarget: [35.29, 32.60],
+      cameraDist: 14.0,
+      question: 'איפה נמצא עמק יזרעאל?',
+      hint: 'עמק רחב, שטוח ופורה מאוד בצפון הארץ, המפריד בין הרי הגליל התחתון להרי השומרון.',
+      tourNote: 'יחידה 5 – עמק יזרעאל: עמק פנימי רחב וירוק החוצה בין הגליל לשומרון ומהווה מוקד חקלאות ומעבר מרכזי.',
+      features: [
+        'עמק פנימי רחב ושטוח שנוצר משקיעה טקטונית, ומפריד בין הגליל בצפון להרי השומרון בדרום.',
+        'קרקע סחף כבדה ופורייה מאוד שהפכה אותו לאחד ממרכזי החקלאות החשובים בישראל.',
+        'משמש ציר מעבר טבעי ונוח ממפרץ חיפה ומישור החוף אל עמק הירדן ובית שאן.'
+      ],
+      cities: ['עפולה', 'מגדל העמק', 'יקנעם עילית']
+    },
+    {
+      id: 'carmel',
+      num: 6,
+      name: 'הרי הכרמל',
+      shortName: 'הרי הכרמל',
+      landform: 'הרים / רכס הררי',
+      superRegion: 'mountain',
+      tourOrder: 6,
+      baseColor: '#4c804e',
+      elevation: 'עד 546 מ\' (רום כרמל)',
+      labelPos: [35.035, 32.705],
+      cameraTarget: [35.04, 32.70],
+      cameraDist: 13.5,
+      question: 'איפה נמצאים הרי הכרמל?',
+      hint: 'רכס הר משולש וירוק הפורץ צפון-מערבה עד לים התיכון באזור חיפה וקוטע את מישור החוף.',
+      tourNote: 'יחידה 6 – הרי הכרמל: שלוחה הררית ירוקה הפורצת אל הים התיכון בחיפה ומפרידה את מישור החוף.',
+      features: [
+        'שלוחה הררית משולשת וירוקה החודרת צפון-מערבה עד מפרץ חיפה וקוטעת את רצף מישור החוף.',
+        'מתנשאת בתלילות מעל עמק יזרעאל ומפרץ חיפה, ומכוסה ביערות אורן וחורש ים-תיכוני טבעי.',
+        'נהנית ממשקעים רבים יחסית בזכות קרבתה לים התיכון והרוחות הלחות.'
+      ],
+      cities: ['חיפה', 'נשר', 'דאלית אל-כרמל', 'זכרון יעקב']
+    },
+    {
+      id: 'med_coast',
+      num: 7,
+      name: 'מישור חוף הים התיכון',
+      shortName: 'מישור חוף הים התיכון',
+      landform: 'מישור חוף',
+      superRegion: 'coast',
+      tourOrder: 7,
+      baseColor: '#7eb282',
+      elevation: '0–80 מ\' (מישורי ומתון)',
+      labelPos: [34.725, 31.955],
+      extraLabels: [{ pos: [35.105, 32.950], text: '7' }],
+      cameraTarget: [34.80, 32.10],
+      cameraDist: 23.0,
+      question: 'איפה נמצא מישור חוף הים התיכון?',
+      hint: 'רצועת המישור הארוכה לאורך הים התיכון – מראש הנקרה ועכו בצפון (מצפון לכרמל) ומהשרון ותל אביב עד אשקלון בדרום.',
+      tourNote: 'יחידה 7 – מישור חוף הים התיכון: הרצועה המישורית הארוכה לאורך הים, צרה בצפון (נקטעת בכרמל) ומתרחבת דרומה.',
+      features: [
+        'מישור חוף המשתרע מראש הנקרה בצפון ועד רפיח בדרום – צר בצפון (נקטע בהר הכרמל) ומתרחב דרומה.',
+        'מאופיין בחופים חוליים, רכסי כורכר, קרקע חמרה פורייה בשרון ודיונות חול בדרומו.',
+        'אקלים ים-תיכוני לח ונוח, וזהו מוקד האוכלוסייה, הכלכלה והנמלים הראשי של ישראל.'
+      ],
+      cities: ['נהריה', 'עכו', 'נתניה', 'תל אביב-יפו', 'אשדוד', 'אשקלון']
+    },
+    {
+      id: 'samaria',
+      num: 8,
+      name: 'הרי השומרון',
+      shortName: 'הרי השומרון',
+      landform: 'הרים ועמקים פנימיים',
+      superRegion: 'mountain',
+      tourOrder: 8,
+      baseColor: '#b5a26d',
+      elevation: 'עד 940 מ\' (הר עיבל)',
+      labelPos: [35.225, 32.235],
+      cameraTarget: [35.22, 32.24],
+      cameraDist: 15.5,
+      question: 'איפה נמצאים הרי השומרון?',
+      hint: 'חבל ההר המרכזי שבין עמק יזרעאל בצפון להרי יהודה בדרום, בין מישור החוף לבקעת הירדן.',
+      tourNote: 'יחידה 8 – הרי השומרון: רכסים פתוחים ומבותרים עם עמקים פנימיים, הר עיבל, הר גריזים והגלבוע.',
+      features: [
+        'חבל הררי פתוח ומבותר יותר מהרי יהודה, עם הרים בודדים וביניהם עמקים רחבים (עמק דותן, שכם).',
+        'הרי עיבל וגריזים ורכס הגלבוע בצפון-מזרח מגיעים לגובה של 500–940 מ\'.',
+        'מערבו גשום וירוק (אקלים ים-תיכוני), ומזרחו יורד בתלילות אל בקעת הירדן והופך יבש יותר.'
+      ],
+      cities: ['אריאל', 'שכם', 'ג\'נין', 'קדומים']
+    },
+    {
+      id: 'shfela',
+      num: 9,
+      name: 'שפלת יהודה',
+      shortName: 'שפלת יהודה',
+      landform: 'שפלה / גבעות מעוגלות',
+      superRegion: 'mountain',
+      tourOrder: 9,
+      baseColor: '#c3b579',
+      elevation: '150–420 מ\' (גבעות מתונות)',
+      labelPos: [34.895, 31.675],
+      cameraTarget: [34.90, 31.68],
+      cameraDist: 14.5,
+      question: 'איפה נמצאת שפלת יהודה?',
+      hint: 'רצועת הגבעות הנמוכות והמעוגלות שמהווה אזור מעבר בין מישור חוף הים התיכון להרי יהודה.',
+      tourNote: 'יחידה 9 – שפלת יהודה: מדרגת גבעות קירטון מעוגלות ומתונות בין מישור החוף להרי ירושלים.',
+      features: [
+        'אזור מעבר של גבעות נמוכות ומעוגלות הבנויות סלע קירטון רך המכוסה בקליפת נארי קשה.',
+        'חוצים אותה עמקים רוחביים רחבים (עמק איילון, האלה, שורק) ובה מערות הפעמון בבית גוברין.',
+        'אקלים ים-תיכוני נוח, חקלאות כרמים ושדות, וצירי מעבר היסטוריים מהחוף להרי יהודה.'
+      ],
+      cities: ['מודיעין', 'בית שמש', 'קריית גת']
+    },
+    {
+      id: 'judean_mts',
+      num: 10,
+      name: 'הרי יהודה',
+      shortName: 'הרי יהודה',
+      landform: 'הרים (כולל מדבר יהודה במזרח)',
+      superRegion: 'mountain',
+      tourOrder: 10,
+      baseColor: '#c2a673',
+      elevation: 'עד 1,020 מ\' (הר חברון)',
+      labelPos: [35.165, 31.660],
+      cameraTarget: [35.16, 31.65],
+      cameraDist: 16.0,
+      question: 'איפה נמצאים הרי יהודה?',
+      hint: 'גוש ההר המרכזי הגבוה והרצוף באזור ירושלים והר חברון – משתרע משפלת יהודה ועד בקעת ים המלח.',
+      tourNote: 'יחידה 10 – הרי יהודה: שדרת ההר המרכזית והגבוהה סביב ירושלים וחברון, שמדרונה המזרחי (מדבר יהודה) צונח אל ים המלח.',
+      features: [
+        'גוש הררי גבוה, רצוף ומאסיבי של סלעי גיר ודולומיט המהווה את קו פרשת המים הארצי.',
+        'פסגותיו (הרי ירושלים והר חברון) מתנשאות לגובה 800–1,020 מ\' עם אקלים ים-תיכוני הררי קריר.',
+        'במדרון המזרחי נוצר "מדבר צל גשם" (מדבר יהודה) הצונח במדרגות תלולות אל בקעת ים המלח.'
+      ],
+      cities: ['ירושלים', 'בית לחם', 'חברון', 'מעלה אדומים']
+    },
+    {
+      id: 'jordan_valley',
+      num: 11,
+      name: 'עמק / בקעת הירדן',
+      shortName: 'עמק / בקעת הירדן',
+      landform: 'עמק / בקעה (כולל הכנרת)',
+      superRegion: 'rift',
+      tourOrder: 11,
+      baseColor: '#69977a',
+      elevation: '212- מ\' (הכנרת) עד 400- מ\'',
+      labelPos: [35.515, 32.330],
+      cameraTarget: [35.52, 32.35],
+      cameraDist: 19.0,
+      question: 'איפה נמצא עמק / בקעת הירדן?',
+      hint: 'השקע הארוך במזרח הארץ הכולל את ימת הכנרת ונהר הירדן, מעמק החולה בצפון ועד צפון ים המלח.',
+      tourNote: 'יחידה 11 – עמק / בקעת הירדן: שקע עמוק מתחת לפני הים הכולל את ימת הכנרת, עמק בית שאן ונהר הירדן הזורם דרומה.',
+      features: [
+        'חלק מרכזי בבקע הסורי-אפריקאי – שקוע כולו מתחת לפני הים התיכון (מ-212- מ\' בכנרת ועד 400- מ\').',
+        'כולל את ימת הכנרת, עמק בית שאן הפורה ונהר הירדן המתפתל עד שפכו לצפון ים המלח.',
+        'אקלים חם מאוד בקיץ ונוח בחורף (אזור מדברי למחצה בדרומו), המאפשר חקלאות מוקדמת של תמרים.'
+      ],
+      cities: ['טבריה', 'בית שאן', 'יריחו']
+    },
+    {
+      id: 'dead_sea_valley',
+      num: 12,
+      name: 'בקעת ים המלח',
+      shortName: 'בקעת ים המלח',
+      landform: 'בקעה (המקום הנמוך בעולם)',
+      superRegion: 'rift',
+      tourOrder: 12,
+      baseColor: '#759d8d',
+      elevation: 'כ-430- מ\' מתחת לפני הים',
+      labelPos: [35.425, 31.430],
+      cameraTarget: [35.43, 31.42],
+      cameraDist: 15.5,
+      question: 'איפה נמצאת בקעת ים המלח?',
+      hint: 'החלק העמוק ביותר של הבקע – מקיף את ים המלח, בין בקעת הירדן בצפון לעמק הערבה בדרום.',
+      tourNote: 'יחידה 12 – בקעת ים המלח: המקום הנמוך ביותר על פני היבשה בכדור הארץ (430- מ\'), תחום במצוקי ההעתקים התלולים.',
+      features: [
+        'המקום הנמוך ביותר ביבשה בעולם – חופי ים המלח שוכנים כ-430 מ\' מתחת לפני הים התיכון.',
+        'ימת ים המלח עשירה מאוד במלחים ומינרלים (אשלג, מגנזיום וברום), וסביבה מצוקים תלולים ונאות מדבר.',
+        'אקלים מדברי צחיח וחם מאוד (כ-50 מ"מ גשם בשנה) עם קצב אידוי גבוה ותיירות מרפא ייחודית.'
+      ],
+      cities: ['עין גדי', 'מצדה', 'עין בוקק', 'נווה זוהר']
+    },
+    {
+      id: 'north_negev',
+      num: 13,
+      name: 'רמת / הרי הנגב הצפוני',
+      shortName: 'רמת / הרי הנגב הצפוני',
+      landform: 'רמה והרים מתונים (מישורי לס)',
+      superRegion: 'negev',
+      tourOrder: 13,
+      baseColor: '#d8be85',
+      elevation: '200–550 מ\'',
+      labelPos: [34.810, 31.100],
+      cameraTarget: [34.82, 31.10],
+      cameraDist: 17.5,
+      question: 'איפה נמצאים רמת / הרי הנגב הצפוני?',
+      hint: 'החלק הצפוני הרחב של הנגב – בקעת באר שבע, מישורי הלס, ערד ודימונה, מדרום לשפלת יהודה והרי יהודה.',
+      tourNote: 'יחידה 13 – רמת / הרי הנגב הצפוני: אזור המעבר הרחב של בקעת באר שבע ומישורי הלס אל המדבר הגדול.',
+      features: [
+        'כולל את בקעת באר שבע הרחבה, מישורי קרקע הלס הבהירה והרכסים המתונים סביב ערד, דימונה וירוחם.',
+        'אזור מעבר אקלימי חצי-צחיח (150–300 מ"מ גשם בשנה) בין מרכז הארץ הים-תיכוני למדבר הנגב.',
+        'האזור המיושב ביותר בנגב ומרכז חקלאי, תעשייתי ואקדמי בדרום הארץ.'
+      ],
+      cities: ['באר שבע', 'ערד', 'דימונה', 'אופקים', 'נתיבות']
+    },
+    {
+      id: 'central_negev',
+      num: 14,
+      name: 'הרי הנגב התיכון',
+      shortName: 'הרי הנגב התיכון',
+      landform: 'הרים ורמות מדבריות (מכתשים)',
+      superRegion: 'negev',
+      tourOrder: 14,
+      baseColor: '#d09b63',
+      elevation: 'עד 1,037 מ\' (הר רמון)',
+      labelPos: [34.840, 30.560],
+      cameraTarget: [34.84, 30.56],
+      cameraDist: 16.5,
+      question: 'איפה נמצאים הרי הנגב התיכון?',
+      hint: 'החלק המרכזי והגבוה ביותר של הנגב, שבו שוכנים מכתש רמון, הר רמון ושדה בוקר.',
+      tourNote: 'יחידה 14 – הרי הנגב התיכון: הרמות וההרים הגבוהים ביותר בנגב (הר רמון 1,037 מ\') ותופעת המכתשים הייחודית.',
+      features: [
+        'החלק הגבוה ביותר בנגב – הר רמון (1,037 מ\') והר חריף, המאופיין בקימוטים גיאולוגיים ורמות גיר.',
+        'מפורסם בתופעת המכתשים הייחודית בעולם – בראשה מכתש רמון העצום (אורכו כ-40 ק"מ).',
+        'אקלים מדברי צחיח וקר יחסית בלילות החורף (50–100 מ"מ גשם) בזכות הגובה הרב.'
+      ],
+      cities: ['מצפה רמון', 'שדה בוקר', 'מדרשת בן-גוריון']
+    },
+    {
+      id: 'arava',
+      num: 15,
+      name: 'עמק הערבה',
+      shortName: 'עמק הערבה',
+      landform: 'עמק (חלק מהבקע)',
+      superRegion: 'rift',
+      tourOrder: 15,
+      baseColor: '#d9b478',
+      elevation: '400- מ\' (סדום) עד 200+ מ\' ו-0 מ\' באילת',
+      labelPos: [35.145, 30.420],
+      cameraTarget: [35.11, 30.26],
+      cameraDist: 18.5,
+      question: 'איפה נמצא עמק הערבה?',
+      hint: 'העמק המדברי הארוך והצר במזרח הדרום, הממשיך את הבקע מדרום ים המלח ועד מפרץ אילת.',
+      tourNote: 'יחידה 15 – עמק הערבה: המשכו הדרומי הצחיח של הבקע הסורי-אפריקאי מדרום ים המלח ועד מפרץ אילת.',
+      features: [
+        'חלקו הדרומי של הבקע הסורי-אפריקאי – עמק מוארך ושטוח בין הרי אדום במזרח להרי הנגב במערב.',
+        'עולה מדרום ים המלח (400- מ\') אל קו פרשת מים מתון בגב הערבה (200+ מ\') ויורד למפרץ אילת.',
+        'מהאזורים החמים והיבשים בישראל (פחות מ-30 מ"מ גשם), אך מצטיין בחקלאות חורף מתקדמת.'
+      ],
+      cities: ['אילת', 'יטבתה', 'עין יהב', 'ספיר']
+    },
+    {
+      id: 'south_negev',
+      num: 16,
+      name: 'הרי הנגב הדרומי',
+      shortName: 'הרי הנגב הדרומי',
+      landform: 'הרים מדבריים (הרי אילת)',
+      superRegion: 'negev',
+      tourOrder: 16,
+      baseColor: '#c78355',
+      elevation: 'עד 892 מ\' (הר חזקיהו)',
+      labelPos: [34.865, 29.960],
+      cameraTarget: [34.88, 29.92],
+      cameraDist: 16.5,
+      question: 'איפה נמצאים הרי הנגב הדרומי?',
+      hint: 'המשולש ההררי המדברי בקצה הדרומי של ישראל – כולל את בקעת עובדה, תמנע והרי אילת עד מפרץ אילת.',
+      tourNote: 'יחידה 16 – הרי הנגב הדרומי: נוף קדום וססגוני של סלעי גרניט ואבן חול אדומה בהרי אילת ובתמנע עד מפרץ אילת.',
+      features: [
+        'כולל את הרי אילת התלולים, בקעת תמנע ובקעת עובדה – בנוי מסלעי יסוד (גרניט) ואבן חול ססגונית.',
+        'ההרים (כמו הר חזקיהו והר שלמה) מגיעים לכ-700–892 מ\' וצונחים בפתאומיות אל חופי מפרץ אילת.',
+        'אקלים מדברי קיצוני וצחיח מאוד (כ-25–40 מ"מ גשם בשנה) ונוף קניונים אדומים מרהיב.'
+      ],
+      cities: ['אילת (הרי אילת)', 'פארק תמנע', 'עובדה']
+    }
+  ];
+
+  // Assign topological chain rings to each of the 16 units (med_coast has 2 interlocked polygons matching the official map!)
+  const REGION_CHAINS = {
+    golan:           [['border_golan_outer', '-golan_jv', '-golan_hula']],
+    hula:            [['border_hula_n', 'golan_hula', '-hula_jv', '-ug_hula']],
+    upper_galilee:   [['border_leb_ug', 'ug_hula', '-ug_lg', '-nc_ug']],
+    lower_galilee:   [['ug_lg', 'lg_jv', '-lg_jz', '-nc_lg']],
+    jezreel:         [['lg_jz', 'jz_jv', '-jz_sam', '-car_jz', '-nc_jz']],
+    carmel:          [['car_jz', '-car_sam', '-coast_car_s', '-coast_carmel', 'nc_car_n']],
+    med_coast:       [
+                       ['border_leb_nc', 'nc_ug', 'nc_lg', 'nc_jz', '-nc_car_n', '-coast_north'],
+                       ['coast_car_s', 'coast_sam', 'coast_shf', 'coast_nn', '-coast_main']
+                     ],
+    samaria:         [['car_sam', 'jz_sam', 'sam_jv', '-sam_jm', '-sam_shf', '-coast_sam']],
+    shfela:          [['sam_shf', 'shf_jm', '-shf_nn', '-coast_shf']],
+    judean_mts:      [['sam_jm', 'jm_jv', 'jm_ds', '-jm_nn', '-shf_jm']],
+    jordan_valley:   [['hula_jv', 'golan_jv', 'border_jordan_jv', '-jv_ds', '-jm_jv', '-sam_jv', '-jz_jv', '-lg_jv']],
+    dead_sea_valley: [['jv_ds', 'border_jordan_ds', '-ds_ara', '-nn_ds', '-jm_ds']],
+    north_negev:     [['-coast_nn', 'shf_nn', 'jm_nn', 'nn_ds', 'nn_ara', '-nn_cn', '-border_egypt_nn']],
+    central_negev:   [['nn_cn', 'cn_ara', '-cn_sn', '-border_egypt_cn']],
+    arava:           [['ds_ara', 'border_jordan_arava', '-coast_eilat_e', '-sn_ara', '-cn_ara', '-nn_ara']],
+    south_negev:     [['cn_sn', 'sn_ara', '-coast_eilat_w', '-border_egypt_sn']]
+  };
+
+  for (const r of REGIONS_DATA) {
+    r.polygonsGeo = REGION_CHAINS[r.id].map(specs => assemblePolygon(specs));
+    r.polygonsXZ = r.polygonsGeo.map(poly => poly.map(([lon, lat]) => geoToXZ(lon, lat)));
+  }
+
+  /* ============================================================================
+     5. MAJOR CITIES (ANCHOR POINTS) & WATER LABELS
+     ============================================================================ */
+  const CITIES = [
+    { name: 'קריית שמונה', lon: 35.572, lat: 33.208, regionId: 'hula' },
+    { name: 'קצרין',       lon: 35.691, lat: 32.993, regionId: 'golan' },
+    { name: 'צפת',         lon: 35.496, lat: 32.965, regionId: 'upper_galilee' },
+    { name: 'נהריה',       lon: 35.095, lat: 33.007, regionId: 'med_coast' },
+    { name: 'טבריה',       lon: 35.531, lat: 32.792, regionId: 'jordan_valley' },
+    { name: 'חיפה',        lon: 35.014, lat: 32.785, regionId: 'carmel' },
+    { name: 'נצרת',        lon: 35.303, lat: 32.702, regionId: 'lower_galilee' },
+    { name: 'עפולה',       lon: 35.290, lat: 32.609, regionId: 'jezreel' },
+    { name: 'נתניה',       lon: 34.855, lat: 32.329, regionId: 'med_coast' },
+    { name: 'אריאל',       lon: 35.184, lat: 32.106, regionId: 'samaria' },
+    { name: 'תל אביב-יפו', lon: 34.782, lat: 32.085, regionId: 'med_coast' },
+    { name: 'אשדוד',       lon: 34.650, lat: 31.804, regionId: 'med_coast' },
+    { name: 'בית שמש',     lon: 34.988, lat: 31.747, regionId: 'shfela' },
+    { name: 'ירושלים',     lon: 35.214, lat: 31.778, regionId: 'judean_mts' },
+    { name: 'עין גדי',     lon: 35.398, lat: 31.462, regionId: 'dead_sea_valley' },
+    { name: 'באר שבע',     lon: 34.791, lat: 31.252, regionId: 'north_negev' },
+    { name: 'מצפה רמון',   lon: 34.801, lat: 30.610, regionId: 'central_negev' },
+    { name: 'אילת',        lon: 34.952, lat: 29.558, regionId: 'arava' }
+  ];
+
+  /* ============================================================================
+     6. PROCEDURAL HIGH-FIDELITY ELEVATION MODEL OF ISRAEL (IN METERS & Y)
+     ============================================================================ */
+  // Rift Valley centerline from Hula -> Kinneret -> Jordan Valley -> Dead Sea -> Arava -> Eilat
+  const RIFT_AXIS = [
+    [35.605, 33.24],
+    [35.600, 33.08],
+    [35.585, 32.89],
+    [35.575, 32.79],
+    [35.560, 32.68],
+    [35.545, 32.48],
+    [35.525, 32.22],
+    [35.505, 31.95],
+    [35.485, 31.77],
+    [35.475, 31.52],
+    [35.445, 31.25],
+    [35.390, 31.04],
+    [35.275, 30.76],
+    [35.165, 30.40],
+    [35.060, 30.00],
+    [34.960, 29.55]
+  ];
+
+  // Mediterranean coastline polyline for coastal distance checks
+  const FULL_COAST = [
+    [35.18, 33.65], [35.13, 33.30],
+    ...CHAINS.coast_north,
+    ...CHAINS.coast_carmel.slice(1),
+    ...CHAINS.coast_main.slice(1),
+    [33.85, 31.14], [33.40, 31.12]
+  ];
+
+  // Sea of Galilee & Dead Sea exact polygons
+  const KINNERET_GEO = [
+    [35.578, 32.892], [35.616, 32.885], [35.640, 32.852], [35.642, 32.805],
+    [35.638, 32.752], [35.615, 32.712], [35.584, 32.705], [35.562, 32.725],
+    [35.544, 32.765], [35.534, 32.805], [35.528, 32.845], [35.546, 32.878]
+  ];
+
+  const DEAD_SEA_GEO = [
+    [35.495, 31.768], [35.542, 31.762], [35.558, 31.680], [35.554, 31.560],
+    [35.546, 31.420], [35.525, 31.320], [35.475, 31.260], [35.478, 31.160],
+    [35.458, 31.060], [35.415, 31.030], [35.375, 31.055], [35.382, 31.150],
+    [35.390, 31.255], [35.402, 31.365], [35.410, 31.470], [35.432, 31.585],
+    [35.458, 31.695]
+  ];
+
+  // Jordan River meandering path (Dan/Hermon -> Hula -> Kinneret -> Dead Sea)
+  const JORDAN_NORTH_GEO = [
+    [35.650, 33.248], [35.625, 33.200], [35.605, 33.145], [35.600, 33.085],
+    [35.605, 33.020], [35.612, 32.960], [35.605, 32.915], [35.598, 32.885]
+  ];
+  const JORDAN_SOUTH_GEO = [
+    [35.575, 32.712], [35.568, 32.655], [35.562, 32.590], [35.565, 32.525],
+    [35.552, 32.455], [35.558, 32.385], [35.542, 32.310], [35.548, 32.235],
+    [35.534, 32.160], [35.542, 32.085], [35.528, 32.010], [35.535, 31.935],
+    [35.520, 31.860], [35.512, 31.795], [35.505, 31.755]
+  ];
+
+  function pointInPoly(x, y, poly) {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const xi = poly[i][0], yi = poly[i][1];
+      const xj = poly[j][0], yj = poly[j][1];
+      const intersect = ((yi > y) !== (yj > y)) &&
+        (x < (xj - xi) * (y - yi) / ((yj - yi) || 1e-12) + xi);
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
+  function coastLonAtLat(lat) {
+    if (lat >= FULL_COAST[0][1]) return FULL_COAST[0][0];
+    if (lat <= FULL_COAST[FULL_COAST.length - 1][1]) return FULL_COAST[FULL_COAST.length - 1][0];
+    for (let i = 0; i < FULL_COAST.length - 1; i++) {
+      const a = FULL_COAST[i], b = FULL_COAST[i + 1];
+      if ((lat <= a[1] && lat >= b[1]) || (lat >= a[1] && lat <= b[1])) {
+        const denom = (b[1] - a[1]);
+        if (Math.abs(denom) < 1e-9) return Math.min(a[0], b[0]);
+        const t = (lat - a[1]) / denom;
+        return a[0] + t * (b[0] - a[0]);
+      }
+    }
+    return 34.2;
+  }
+
+  function isInMediterranean(lon, lat) {
+    if (lat < 31.12) return false;
+    if (lat < 31.32) {
+      // Sinai north coast curving gently west from Rafah (34.22, 31.32) to (33.4, 31.12)
+      const cLat = 31.32 - (34.22 - lon) * 0.24;
+      return lon < 34.22 && lat > cLat;
+    }
+    return lon < coastLonAtLat(lat);
+  }
+
+  function isInGulfOfEilat(lon, lat) {
+    if (lat > 29.555) return false;
+    // Narrow V-shaped gulf widening south of Eilat (34.955, 29.55)
+    const dLat = 29.555 - lat;
+    const westEdge = 34.948 - dLat * 0.72;
+    const eastEdge = 34.985 - dLat * 0.14;
+    return lon > westEdge && lon < eastEdge;
+  }
+
+  // Computes accurate realistic elevation in meters for any (lon, lat)
+  function getElevationMeters(lon, lat) {
+    // 1. Mountain ranges & plateaus (in meters)
+    let h = 25;
+
+    // Mount Hermon (towering peak in far NE Golan)
+    h += 1850 * gauss(lon, lat, 35.805, 33.310, 0.085, 0.075, -0.3);
+    h += 650  * gauss(lon, lat, 35.750, 33.245, 0.095, 0.085, -0.2);
+
+    // Golan Heights basalt plateau (north higher ~1050m, south ~450m)
+    const golanMask = smoothstep(35.635, 35.705, lon) * smoothstep(32.68, 32.78, lat) * (1 - smoothstep(33.25, 33.38, lat));
+    const golanSlope = 420 + 620 * smoothstep(32.72, 33.18, lat);
+    h += golanMask * golanSlope;
+    // Volcanic cones (Har Bental / Avital / Hermonit)
+    h += 240 * gauss(lon, lat, 35.785, 33.128, 0.035, 0.035);
+    h += 210 * gauss(lon, lat, 35.795, 33.045, 0.032, 0.032);
+
+    // Upper Galilee (Mount Meron 1208m, Safed, Naphtali ridge)
+    h += 1080 * gauss(lon, lat, 35.395, 33.000, 0.115, 0.075, 0.15);
+    h += 560  * gauss(lon, lat, 35.250, 33.015, 0.075, 0.065);
+    h += 580  * gauss(lon, lat, 35.505, 33.065, 0.045, 0.075);
+
+    // Lower Galilee (rolling ridges + Mount Tabor 588m)
+    h += 390 * gauss(lon, lat, 35.335, 32.815, 0.135, 0.075);
+    h += 270 * gauss(lon, lat, 35.392, 32.690, 0.035, 0.032); // Mt. Tabor
+    h += 210 * gauss(lon, lat, 35.295, 32.715, 0.055, 0.040); // Nazareth ridge
+
+    // Mount Carmel (sharp triangular elevated ridge jutting to Haifa)
+    h += 520 * gauss(lon, lat, 35.035, 32.725, 0.048, 0.095, 0.35);
+    h += 260 * gauss(lon, lat, 35.095, 32.615, 0.055, 0.065, 0.25);
+
+    // Jezreel Valley depression (flat fertile valley cutting between Galilee & Samaria)
+    const jzFlat = gauss(lon, lat, 35.285, 32.600, 0.125, 0.062, -0.25);
+    h = h * (1 - 0.82 * jzFlat) + 75 * jzFlat;
+
+    // Samaria Mountains (Ebal 940m, Gerizim, Ba'al Hatzor, Gilboa)
+    h += 830 * gauss(lon, lat, 35.255, 32.225, 0.125, 0.165, -0.1);
+    h += 470 * gauss(lon, lat, 35.165, 32.365, 0.095, 0.105);
+    h += 440 * gauss(lon, lat, 35.405, 32.485, 0.045, 0.052, -0.5); // Mt. Gilboa
+    h += 620 * gauss(lon, lat, 35.270, 31.985, 0.095, 0.085); // Ba'al Hatzor / Ramallah
+
+    // Judean Mountains (Jerusalem 830m, Hebron Hills 1020m)
+    h += 820 * gauss(lon, lat, 35.175, 31.785, 0.105, 0.125, -0.12);
+    h += 950 * gauss(lon, lat, 35.105, 31.565, 0.105, 0.135, -0.15);
+
+    // Judean Foothills / Shfela (gentle 220-350m rolling hills west of Judea)
+    h += 235 * gauss(lon, lat, 34.915, 31.685, 0.085, 0.175, -0.18);
+
+    // Judean Desert eastern shelf (step down toward Dead Sea)
+    h += 290 * gauss(lon, lat, 35.295, 31.520, 0.085, 0.240, -0.12);
+
+    // Northern Negev (Beer Sheva basin ~280m + Arad/Dimona hills ~500m)
+    h += 250 * gauss(lon, lat, 34.810, 31.200, 0.240, 0.180, -0.2);
+    h += 310 * gauss(lon, lat, 35.140, 31.140, 0.125, 0.130);
+
+    // Central Negev Highlands (Har Ramon 1037m, Har Harif 1012m, Yeruham ridges)
+    h += 860 * gauss(lon, lat, 34.720, 30.560, 0.220, 0.270, -0.25);
+    h += 540 * gauss(lon, lat, 34.960, 30.720, 0.135, 0.165, -0.35);
+    h += 480 * gauss(lon, lat, 34.750, 30.160, 0.170, 0.220, -0.2);
+
+    // Carve Makhtesh Ramon! (Distinctive elongated erosion crater in Negev Highlands)
+    const ramonDepth = gauss(lon, lat, 34.840, 30.585, 0.105, 0.036, 0.32);
+    h -= 390 * ramonDepth;
+
+    // Eilat Mountains (rugged granite peaks 700-890m plunging to Gulf of Eilat)
+    h += 760 * gauss(lon, lat, 34.875, 29.660, 0.090, 0.175, -0.22);
+
+    // Transjordan / Moab / Edom mountains east of Rift (for realistic museum context!)
+    const eastRiftMask = smoothstep(35.56, 35.72, lon) * (1 - smoothstep(32.72, 32.85, lat));
+    h += eastRiftMask * (780 + 250 * Math.sin(lat * 3.2));
+    const edomMask = smoothstep(35.06 + (lat - 29.55) * 0.26, 35.22 + (lat - 29.55) * 0.26, lon) * (1 - smoothstep(31.15, 31.35, lat));
+    h += edomMask * 920;
+
+    // 2. Flatten Coastal Plain smoothly down to 0m at the Mediterranean coast
+    const cLon = coastLonAtLat(lat);
+    if (lat >= 31.18) {
+      const dCoast = lon - cLon;
+      if (dCoast < 0) {
+        // Offshore seabed sloping gently below sea level
+        return Math.max(-420, dCoast * 950 - 35);
+      }
+      // Narrow coastal strip in north/Carmel, wider in center/south
+      const coastWidth = lat > 32.52 ? 0.055 : (lat > 32.05 ? 0.15 : 0.24);
+      const coastFactor = smoothstep(0.0, coastWidth, dCoast);
+      h = h * (0.08 + 0.92 * coastFactor) * smoothstep(0.0, 0.025, dCoast);
+    }
+
+    // 3. Carve the Syrian-African Rift Valley (Hula -> Kinneret -> Jordan Valley -> Dead Sea -> Arava)!
+    const riftDist = distToPolyline(lon, lat, RIFT_AXIS);
+    // Rift trough target depth along latitude
+    let riftFloor = 0;
+    if (lat > 33.00) {
+      // Hula Valley (+70m flat fertile basin)
+      riftFloor = 70;
+    } else if (lat > 32.70) {
+      // Kinneret basin (-225m below sea level)
+      riftFloor = -235;
+    } else if (lat > 31.76) {
+      // Jordan Valley sloping smoothly from -212m to -415m
+      const t = (32.70 - lat) / (32.70 - 31.76);
+      riftFloor = -220 - t * 195;
+    } else if (lat > 31.02) {
+      // Dead Sea basin (-455m deep trough)
+      riftFloor = -455;
+    } else {
+      // Arava: rises from -400m at Sdom up to +185m at Gav Ha'Arava (~30.25N), then slopes to 0m at Eilat
+      if (lat > 30.25) {
+        const t = (31.02 - lat) / (31.02 - 30.25);
+        riftFloor = -390 + t * 575;
+      } else {
+        const t = (30.25 - lat) / (30.25 - 29.55);
+        riftFloor = 185 * (1 - t);
+      }
+    }
+
+    const riftHalfWidth = (lat > 31.02 && lat < 31.78) ? 0.088 : (lat > 32.70 && lat < 32.92 ? 0.082 : 0.068);
+    const riftInfluence = Math.exp(-0.5 * Math.pow(riftDist / riftHalfWidth, 2.4));
+    h = h * (1 - riftInfluence) + riftFloor * riftInfluence;
+
+    // Gulf of Eilat seabed
+    if (isInGulfOfEilat(lon, lat)) {
+      return -220;
+    }
+    // Smooth drop into Eilat shoreline
+    if (lat < 29.62 && lat >= 29.48 && Math.abs(lon - 34.95) < 0.08) {
+      const eilatTap = smoothstep(29.545, 29.615, lat);
+      h *= eilatTap;
+    }
+
+    // 4. Add expressive natural geological micro-relief (stronger in mountains, calm on plains)
+    const roughness = smoothstep(70, 550, Math.abs(h)) * 0.95 + 0.12;
+    const ridge = ridgedFbm(lon * 8.5, lat * 8.5, 4) - 0.35;
+    const detail = fbm(lon * 18.0, lat * 18.0, 3);
+    h += (ridge * 125 + detail * 42) * roughness;
+
+    // Extra exact basin carving inside Kinneret & Dead Sea water footprints (AFTER micro-relief so water never clips terrain!)
+    if (pointInPoly(lon, lat, KINNERET_GEO)) {
+      h = Math.min(h, -255);
+    }
+    if (pointInPoly(lon, lat, DEAD_SEA_GEO)) {
+      h = Math.min(h, -485);
+    }
+
+    // Keep coastal shoreline strictly >= 22m above sea on land so waves never clip flat beaches
+    if (lat >= 31.22 && lon >= cLon && lon < cLon + 0.08) {
+      h = Math.max(h, 22);
+    }
+
+    return h;
+  }
+
+  // Convert meters to dramatic, readable 3D scene Y units
+  function metersToY(m) {
+    if (m >= 0) {
+      // Gently compress above 1150m so Hermon is majestic without being an awkward needle
+      if (m <= 1150) return (m / 1000) * 1.55;
+      return (1150 / 1000) * 1.55 + ((m - 1150) / 1000) * 0.62;
+    } else {
+      // Clearly emphasize below-sea-level depression (Kinneret -212m -> -0.44, Dead Sea -430m -> -0.90)
+      return (m / 430) * 0.90;
+    }
+  }
+
+  const KINNERET_WATER_Y = metersToY(-212);
+  const DEAD_SEA_WATER_Y = metersToY(-430);
+
+  function getTerrainY(lon, lat) {
+    return metersToY(getElevationMeters(lon, lat));
+  }
+
+  /* ============================================================================
+     7. GABRIEL-CONDITIONED DELAUNAY TRIANGULATION (BOWYER-WATSON)
+     ============================================================================ */
+  function triangulatePolygonXZ(polyXZ, edgeSpacing, innerSpacing) {
+    // 1. Subdivide boundary edges cleanly
+    const boundary = [];
+    for (let i = 0; i < polyXZ.length; i++) {
+      const a = polyXZ[i];
+      const b = polyXZ[(i + 1) % polyXZ.length];
+      const dist = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const steps = Math.max(1, Math.ceil(dist / edgeSpacing));
+      for (let s = 0; s < steps; s++) {
+        const t = s / steps;
+        boundary.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+      }
+    }
+
+    // Bounding box
+    let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+    for (const p of boundary) {
+      if (p[0] < minX) minX = p[0];
+      if (p[0] > maxX) maxX = p[0];
+      if (p[1] < minZ) minZ = p[1];
+      if (p[1] > maxZ) maxZ = p[1];
+    }
+
+    // 2. Generate regular interior points keeping safe Gabriel clearance from boundary
+    const pts = boundary.slice();
+    const minClear = edgeSpacing * 0.68;
+    const rowH = innerSpacing * 0.866;
+    let row = 0;
+    for (let z = minZ + minClear * 0.6; z <= maxZ - minClear * 0.6; z += rowH) {
+      const xOffset = (row % 2) * (innerSpacing * 0.5);
+      row++;
+      for (let x = minX + minClear * 0.6 + xOffset; x <= maxX - minClear * 0.6; x += innerSpacing) {
+        if (!pointInPoly(x, z, polyXZ)) continue;
+        // Distance to boundary
+        let tooClose = false;
+        for (let i = 0; i < boundary.length; i++) {
+          const a = boundary[i];
+          const b = boundary[(i + 1) % boundary.length];
+          if (distPointToSeg(x, z, a[0], a[1], b[0], b[1]) < minClear) {
+            tooClose = true;
+            break;
+          }
+        }
+        if (!tooClose) pts.push([x, z]);
+      }
+    }
+
+    // 3. Bowyer-Watson Delaunay Triangulation
+    const n = pts.length;
+    const dx = maxX - minX, dz = maxZ - minZ;
+    const delta = Math.max(dx, dz, 1) * 20;
+    const cx = (minX + maxX) * 0.5, cz = (minZ + maxZ) * 0.5;
+
+    // Super-triangle vertices appended at indices n, n+1, n+2
+    const allPts = pts.concat([
+      [cx - delta, cz - delta],
+      [cx + delta * 3, cz - delta],
+      [cx - delta, cz + delta * 3]
+    ]);
+
+    function makeTri(i, j, k) {
+      const ax = allPts[i][0], ay = allPts[i][1];
+      const bx = allPts[j][0], by = allPts[j][1];
+      const cx_ = allPts[k][0], cy_ = allPts[k][1];
+      const d = 2 * (ax * (by - cy_) + bx * (cy_ - ay) + cx_ * (ay - by));
+      if (Math.abs(d) < 1e-12) return null;
+      const a2 = ax * ax + ay * ay;
+      const b2 = bx * bx + by * by;
+      const c2 = cx_ * cx_ + cy_ * cy_;
+      const ux = (a2 * (by - cy_) + b2 * (cy_ - ay) + c2 * (ay - by)) / d;
+      const uy = (a2 * (cx_ - bx) + b2 * (ax - cx_) + c2 * (bx - ax)) / d;
+      const r2 = (ux - ax) * (ux - ax) + (uy - ay) * (uy - ay);
+      return { i, j, k, ux, uy, r2 };
+    }
+
+    let tris = [makeTri(n, n + 1, n + 2)];
+
+    for (let pIdx = 0; pIdx < n; pIdx++) {
+      const px = allPts[pIdx][0], py = allPts[pIdx][1];
+      const bad = [];
+      const good = [];
+      for (let t = 0; t < tris.length; t++) {
+        const tri = tris[t];
+        const dist2 = (px - tri.ux) * (px - tri.ux) + (py - tri.uy) * (py - tri.uy);
+        if (dist2 <= tri.r2 + 1e-9) {
+          bad.push(tri);
+        } else {
+          good.push(tri);
+        }
+      }
+
+      // Collect boundary edges of polygonal hole (edges appearing only once in bad triangles)
+      const edgeMap = new Map();
+      function addEdge(u, v) {
+        const key = u < v ? (u + '_' + v) : (v + '_' + u);
+        if (edgeMap.has(key)) edgeMap.set(key, null);
+        else edgeMap.set(key, [u, v]);
+      }
+      for (let b = 0; b < bad.length; b++) {
+        const tri = bad[b];
+        addEdge(tri.i, tri.j);
+        addEdge(tri.j, tri.k);
+        addEdge(tri.k, tri.i);
+      }
+
+      for (const edge of edgeMap.values()) {
+        if (!edge) continue;
+        const nt = makeTri(edge[0], edge[1], pIdx);
+        if (nt) good.push(nt);
+      }
+      tris = good;
+    }
+
+    // 4. Filter out super-triangle and exterior triangles
+    const indices = [];
+    for (let t = 0; t < tris.length; t++) {
+      const tri = tris[t];
+      if (tri.i >= n || tri.j >= n || tri.k >= n) continue;
+      const a = pts[tri.i], b = pts[tri.j], c = pts[tri.k];
+      const mx = (a[0] + b[0] + c[0]) / 3;
+      const mz = (a[1] + b[1] + c[1]) / 3;
+      if (!pointInPoly(mx, mz, polyXZ)) continue;
+
+      // Ensure upward-facing normal (+Y in Three.js XZ plane -> cross((b-a),(c-a)).y > 0 => (bz-az)*(cx-ax) - (bx-ax)*(cz-az) > 0)
+      const crossY = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]);
+      if (crossY > 0) {
+        indices.push(tri.i, tri.j, tri.k);
+      } else {
+        indices.push(tri.i, tri.k, tri.j);
+      }
+    }
+
+    return { pts, boundary, indices };
+  }
+
+  /* ============================================================================
+     8. THREE.JS SCENE SETUP, LIGHTING & MUSEUM STAGE
+     ============================================================================ */
+  const container = document.getElementById('canvas-wrap');
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0xe3effa, 0.0068);
+
+  const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.2, 260);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
+  container.appendChild(renderer.domElement);
+
+  // Soft Natural Daylight Lighting
+  const hemiLight = new THREE.HemisphereLight(0xd9eeff, 0xcabaa0, 0.78);
+  hemiLight.position.set(0, 40, 0);
+  scene.add(hemiLight);
+
+  // Warm Morning-Afternoon Mediterranean Sun (from SW-W so mountain slopes cast crisp eastward relief shadows!)
+  const sunLight = new THREE.DirectionalLight(0xfff5e0, 1.18);
+  sunLight.position.set(-22, 30, 14);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.width = 2048;
+  sunLight.shadow.mapSize.height = 2048;
+  sunLight.shadow.camera.near = 4;
+  sunLight.shadow.camera.far = 95;
+  sunLight.shadow.camera.left = -26;
+  sunLight.shadow.camera.right = 26;
+  sunLight.shadow.camera.top = 28;
+  sunLight.shadow.camera.bottom = -28;
+  sunLight.shadow.bias = -0.0005;
+  scene.add(sunLight);
+
+  // Gentle cool rim fill from NE so shadowed eastern faces keep rich detail
+  const fillLight = new THREE.DirectionalLight(0xbcdfff, 0.34);
+  fillLight.position.set(22, 16, -18);
+  scene.add(fillLight);
+
+  /* ============================================================================
+     9. BUILD MUSEUM BASE PLINTH & MUTED SURROUNDING GEOGRAPHY (SINAI/JORDAN/LEBANON)
+     ============================================================================ */
+  const STAGE_MIN_X = -13.5, STAGE_MAX_X = 11.5;
+  const STAGE_MIN_Z = -22.5, STAGE_MAX_Z = 22.5;
+  const BASE_Y = -2.2;
+
+  // Sleek Museum Table Base Slab beneath the relief diorama
+  const plinthW = STAGE_MAX_X - STAGE_MIN_X + 0.8;
+  const plinthD = STAGE_MAX_Z - STAGE_MIN_Z + 0.8;
+  const plinthGeo = new THREE.BoxGeometry(plinthW, 1.35, plinthD);
+  const plinthMat = new THREE.MeshStandardMaterial({
+    color: 0x2c3b4d,
+    roughness: 0.65,
+    metalness: 0.12
+  });
+  const plinthMesh = new THREE.Mesh(plinthGeo, plinthMat);
+  plinthMesh.position.set((STAGE_MIN_X + STAGE_MAX_X) * 0.5, BASE_Y - 0.68, (STAGE_MIN_Z + STAGE_MAX_Z) * 0.5);
+  plinthMesh.receiveShadow = true;
+  scene.add(plinthMesh);
+
+  // Subtle brass-gold trim frame around top of plinth
+  const trimGeo = new THREE.BoxGeometry(plinthW + 0.14, 0.12, plinthD + 0.14);
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: 0xb79b6b,
+    roughness: 0.42,
+    metalness: 0.45
+  });
+  const trimMesh = new THREE.Mesh(trimGeo, trimMat);
+  trimMesh.position.set((STAGE_MIN_X + STAGE_MAX_X) * 0.5, BASE_Y - 0.02, (STAGE_MIN_Z + STAGE_MAX_Z) * 0.5);
+  scene.add(trimMesh);
+
+  function isInsideIsraelXZ(x, z) {
+    for (let i = 0; i < REGIONS_DATA.length; i++) {
+      const polys = REGIONS_DATA[i].polygonsXZ;
+      for (let p = 0; p < polys.length; p++) {
+        if (pointInPoly(x, z, polys[p])) return true;
+      }
+    }
+    return false;
+  }
+
+  // Build surrounding muted landmass (Sinai, Jordan, Lebanon/Syria) + Mediterranean seabed
+  function buildContextTerrain() {
+    const segX = 110, segZ = 165;
+    const w = STAGE_MAX_X - STAGE_MIN_X;
+    const d = STAGE_MAX_Z - STAGE_MIN_Z;
+    const geo = new THREE.PlaneGeometry(w, d, segX, segZ);
+    geo.rotateX(-Math.PI / 2);
+    const cx = (STAGE_MIN_X + STAGE_MAX_X) * 0.5;
+    const cz = (STAGE_MIN_Z + STAGE_MAX_Z) * 0.5;
+    geo.translate(cx, 0, cz);
+
+    const pos = geo.attributes.position;
+    const colors = new Float32Array(pos.count * 3);
+    const cLandLow = new THREE.Color(0xe6dfd1);
+    const cLandHigh = new THREE.Color(0xd5c9b6);
+    const cSeabedShallow = new THREE.Color(0x9bd7d4);
+    const cSeabedDeep = new THREE.Color(0x1f5f94);
+    const tmp = new THREE.Color();
+
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      const [lon, lat] = xzToGeo(x, z);
+
+      if (isInsideIsraelXZ(x, z)) {
+        // Tuck cleanly underneath Israel's extruded relief skirts
+        pos.setY(i, BASE_Y + 0.15);
+        colors[i * 3] = 0.78;
+        colors[i * 3 + 1] = 0.76;
+        colors[i * 3 + 2] = 0.72;
+        continue;
+      }
+
+      if (isInMediterranean(lon, lat) || isInGulfOfEilat(lon, lat)) {
+        const cLon = coastLonAtLat(lat);
+        const off = isInGulfOfEilat(lon, lat) ? 0.08 : Math.max(0, cLon - lon);
+        const depth = Math.min(1.35, 0.12 + off * 1.45);
+        pos.setY(i, -depth);
+        tmp.copy(cSeabedShallow).lerp(cSeabedDeep, smoothstep(0.0, 0.55, off));
+        colors[i * 3] = tmp.r;
+        colors[i * 3 + 1] = tmp.g;
+        colors[i * 3 + 2] = tmp.b;
+      } else {
+        // Surrounding muted context terrain (Sinai, Jordan, Lebanon/Syria)
+        const hMeters = getElevationMeters(lon, lat);
+        const rawY = metersToY(hMeters);
+        // Keep positive land cleanly above sea level (y >= 0.06) so the continuous sea plane forms a crisp smooth shoreline!
+        const y = rawY >= 0
+          ? Math.max(0.06, rawY * 0.74)
+          : Math.max(BASE_Y + 0.25, rawY - 0.06);
+        pos.setY(i, y);
+        const elevT = smoothstep(0, 1.3, y);
+        tmp.copy(cLandLow).lerp(cLandHigh, elevT);
+        colors[i * 3] = tmp.r;
+        colors[i * 3 + 1] = tmp.g;
+        colors[i * 3 + 2] = tmp.b;
+      }
+    }
+
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.computeVertexNormals();
+
+    const mat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.92,
+      metalness: 0.02
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+
+    // Outer perimeter side-walls closing the diorama cleanly down to BASE_Y
+    buildStagePerimeterWalls(pos, segX, segZ);
+  }
+
+  function buildStagePerimeterWalls(pos, segX, segZ) {
+    const verts = [];
+    function pushWallQuad(ax, ay, az, bx, by, bz) {
+      verts.push(
+        ax, ay, az,  ax, BASE_Y, az,  bx, by, bz,
+        bx, by, bz,  ax, BASE_Y, az,  bx, BASE_Y, bz
+      );
+    }
+    const cols = segX + 1;
+    // North edge (row 0)
+    for (let ix = 0; ix < segX; ix++) {
+      const a = ix, b = ix + 1;
+      pushWallQuad(pos.getX(b), Math.max(pos.getY(b), 0), pos.getZ(b), pos.getX(a), Math.max(pos.getY(a), 0), pos.getZ(a));
+    }
+    // South edge (row segZ)
+    for (let ix = 0; ix < segX; ix++) {
+      const a = segZ * cols + ix, b = a + 1;
+      pushWallQuad(pos.getX(a), Math.max(pos.getY(a), 0), pos.getZ(a), pos.getX(b), Math.max(pos.getY(b), 0), pos.getZ(b));
+    }
+    // West edge (col 0)
+    for (let iz = 0; iz < segZ; iz++) {
+      const a = iz * cols, b = (iz + 1) * cols;
+      pushWallQuad(pos.getX(a), Math.max(pos.getY(a), 0), pos.getZ(a), pos.getX(b), Math.max(pos.getY(b), 0), pos.getZ(b));
+    }
+    // East edge (col segX)
+    for (let iz = 0; iz < segZ; iz++) {
+      const a = iz * cols + segX, b = (iz + 1) * cols + segX;
+      pushWallQuad(pos.getX(b), Math.max(pos.getY(b), 0), pos.getZ(b), pos.getX(a), Math.max(pos.getY(a), 0), pos.getZ(a));
+    }
+    const wGeo = new THREE.BufferGeometry();
+    wGeo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    wGeo.computeVertexNormals();
+    const wMat = new THREE.MeshStandardMaterial({ color: 0xc5bfb3, roughness: 0.88, side: THREE.DoubleSide });
+    scene.add(new THREE.Mesh(wGeo, wMat));
+  }
+
+  buildContextTerrain();
+
+  // International borders between neighboring countries (Lebanon–Syria & Syria–Jordan)
+  function buildNeighborBorders() {
+    const neighborLines = [
+      // Lebanon – Syria border (from Mount Hermon tri-point NNE along Anti-Lebanon ridge)
+      [
+        V.N_HERM,
+        [35.845, 33.385],
+        [35.885, 33.465],
+        [35.925, 33.545],
+        [35.960, 33.615],
+        [35.985, 33.668]
+      ],
+      // Syria – Jordan border (from SE Golan / Yarmouk tri-point ESE toward east edge)
+      [
+        V.E_GOL3,
+        [35.885, 32.735],
+        [35.980, 32.685],
+        [36.085, 32.645],
+        [36.195, 32.600],
+        [36.305, 32.558],
+        [36.395, 32.525]
+      ]
+    ];
+
+    const borderMat = new THREE.LineDashedMaterial({
+      color: 0x6b6052,
+      dashSize: 0.34,
+      gapSize: 0.22,
+      transparent: true,
+      opacity: 0.78
+    });
+
+    for (const geoPts of neighborLines) {
+      const sampled = [];
+      for (let i = 0; i < geoPts.length - 1; i++) {
+        const a = geoPts[i], b = geoPts[i + 1];
+        const steps = 8;
+        for (let s = 0; s < steps; s++) {
+          const t = s / steps;
+          const lon = a[0] + (b[0] - a[0]) * t;
+          const lat = a[1] + (b[1] - a[1]) * t;
+          const [x, z] = geoToXZ(lon, lat);
+          const rawY = metersToY(getElevationMeters(lon, lat));
+          const y = (rawY >= 0 ? Math.max(0.06, rawY * 0.74) : Math.max(BASE_Y + 0.25, rawY - 0.06)) + 0.055;
+          sampled.push(new THREE.Vector3(x, y, z));
+        }
+      }
+      const last = geoPts[geoPts.length - 1];
+      const [lx, lz] = geoToXZ(last[0], last[1]);
+      const lastRawY = metersToY(getElevationMeters(last[0], last[1]));
+      const ly = (lastRawY >= 0 ? Math.max(0.06, lastRawY * 0.74) : Math.max(BASE_Y + 0.25, lastRawY - 0.06)) + 0.055;
+      sampled.push(new THREE.Vector3(lx, ly, lz));
+
+      const geo = new THREE.BufferGeometry().setFromPoints(sampled);
+      const line = new THREE.Line(geo, borderMat);
+      line.computeLineDistances();
+      line.renderOrder = 5;
+      scene.add(line);
+    }
+  }
+  buildNeighborBorders();
+
+  /* ============================================================================
+     10. ANIMATED SHIMMERING WATER SHADERS (MEDITERRANEAN, EILAT, KINNERET, DEAD SEA, JORDAN RIVER)
+     ============================================================================ */
+  const waterUniforms = {
+    uTime: { value: 0 },
+    uSunDir: { value: new THREE.Vector3(-0.55, 0.75, 0.35).normalize() }
+  };
+
+  function createWaterMaterial(deepHex, shallowHex, opacityVal, sparkleStrength) {
+    return new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        uTime: waterUniforms.uTime,
+        uSunDir: waterUniforms.uSunDir,
+        uDeep: { value: new THREE.Color(deepHex) },
+        uShallow: { value: new THREE.Color(shallowHex) },
+        uOpacity: { value: opacityVal },
+        uSparkle: { value: sparkleStrength }
+      },
+      vertexShader: `
+        uniform float uTime;
+        varying vec3 vWorldPos;
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          vec3 p = position;
+          vec4 wp = modelMatrix * vec4(p, 1.0);
+          float w1 = sin(dot(wp.xz, vec2(1.4, 0.55)) + uTime * 1.25);
+          float w2 = sin(dot(wp.xz, vec2(-0.85, 1.35)) - uTime * 1.6);
+          wp.y += (w1 * 0.009 + w2 * 0.006);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform vec3 uSunDir;
+        uniform vec3 uDeep;
+        uniform vec3 uShallow;
+        uniform float uOpacity;
+        uniform float uSparkle;
+        varying vec3 vWorldPos;
+        varying vec2 vUv;
+
+        void main() {
+          vec2 p = vWorldPos.xz;
+          // Multi-directional organic Gerstner-like wave interference (no grid/plaid artifacts)
+          float w1 = sin(dot(p, vec2(2.3, 0.85)) + uTime * 1.35);
+          float w2 = sin(dot(p, vec2(-1.45, 2.15)) - uTime * 1.15);
+          float w3 = sin(dot(p, vec2(3.7, -2.9)) + uTime * 1.95);
+          float w4 = sin(dot(p, vec2(-4.8, -3.4)) - uTime * 2.45);
+          float w5 = sin(dot(p, vec2(7.2, 5.1)) + uTime * 3.1);
+
+          vec3 norm = normalize(vec3(
+            (w1 * 0.045 - w2 * 0.04 + w3 * 0.032 - w4 * 0.025 + w5 * 0.018),
+            1.0,
+            (w1 * 0.025 + w2 * 0.05 - w3 * 0.028 - w4 * 0.022 + w5 * 0.015)
+          ));
+
+          vec3 viewDir = normalize(cameraPosition - vWorldPos);
+          vec3 halfDir = normalize(uSunDir + viewDir);
+          float spec = pow(max(dot(norm, halfDir), 0.0), 48.0);
+          float shimmer = pow(max(dot(norm, halfDir), 0.0), 155.0) * uSparkle;
+          float fresnel = pow(1.0 - max(dot(norm, viewDir), 0.0), 2.9);
+
+          float waveMix = clamp(0.5 + 0.5 * (w1 * 0.35 + w2 * 0.35 + w3 * 0.30), 0.0, 1.0);
+          vec3 col = mix(uDeep, uShallow, waveMix * 0.36 + fresnel * 0.38);
+          col += vec3(0.96, 0.99, 1.0) * (spec * 0.34 + shimmer * 1.05);
+
+          gl_FragColor = vec4(col, uOpacity);
+        }
+      `
+    });
+  }
+
+  // Smooth Continuous Sea Planes (Mediterranean Sea & Gulf of Eilat at y = 0.0)
+  // Intersects smoothly with sloping coastal/Sinai terrain for razor-clean organic shorelines!
+  function buildSmoothSeaPlane(minX, maxX, minZ, maxZ, deepHex, shallowHex, opacityVal) {
+    const w = maxX - minX;
+    const d = maxZ - minZ;
+    const geo = new THREE.PlaneGeometry(w, d, 64, 96);
+    geo.rotateX(-Math.PI / 2);
+    geo.translate((minX + maxX) * 0.5, -0.015, (minZ + maxZ) * 0.5);
+    const mat = createWaterMaterial(deepHex, shallowHex, opacityVal, 0.95);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.renderOrder = 2;
+    scene.add(mesh);
+    return mesh;
+  }
+
+  // Mediterranean Sea plane covers ONLY north of lat 31.08 and west of lon 35.20 (never touches Arava or Rift!)
+  const [medMaxX, medMaxZ] = geoToXZ(35.20, 31.08);
+  buildSmoothSeaPlane(STAGE_MIN_X, medMaxX, STAGE_MIN_Z, medMaxZ, 0x1b6ca6, 0x45bec9, 0.80);
+
+  // Gulf of Eilat plane covers ONLY the far southern gulf below lat 29.565
+  const [eilatMinX, eilatMinZ] = geoToXZ(34.70, 29.565);
+  const [eilatMaxX] = geoToXZ(35.16, 29.565);
+  buildSmoothSeaPlane(eilatMinX, eilatMaxX, eilatMinZ, STAGE_MAX_Z, 0x1374a6, 0x35d1d4, 0.85);
+
+  // Inland Lakes (Kinneret & Dead Sea) — built as exact polygons so they attach to jordan_valley group!
+  function buildLakeMesh(polyGeo, waterY, deepHex, shallowHex, rimHex) {
+    const grp = new THREE.Group();
+    const polyXZ = polyGeo.map(([lon, lat]) => geoToXZ(lon, lat));
+    const tri = triangulatePolygonXZ(polyXZ, 0.16, 0.22);
+
+    const pos = new Float32Array(tri.pts.length * 3);
+    const uvs = new Float32Array(tri.pts.length * 2);
+    for (let i = 0; i < tri.pts.length; i++) {
+      pos[i * 3] = tri.pts[i][0];
+      pos[i * 3 + 1] = waterY;
+      pos[i * 3 + 2] = tri.pts[i][1];
+      uvs[i * 2] = tri.pts[i][0] * 0.2;
+      uvs[i * 2 + 1] = tri.pts[i][1] * 0.2;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    geo.setIndex(tri.indices);
+
+    const mat = createWaterMaterial(deepHex, shallowHex, 0.92, 1.35);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.renderOrder = 3;
+    grp.add(mesh);
+
+    // Subtle mineral/shoreline rim
+    const rimPts = polyXZ.map(([x, z]) => new THREE.Vector3(x, waterY + 0.012, z));
+    rimPts.push(rimPts[0].clone());
+    const rimGeo = new THREE.BufferGeometry().setFromPoints(rimPts);
+    const rimMat = new THREE.LineBasicMaterial({ color: rimHex, transparent: true, opacity: 0.65 });
+    grp.add(new THREE.Line(rimGeo, rimMat));
+
+    return grp;
+  }
+
+  // Flowing Jordan River animated ribbon (Hermon -> Hula -> Kinneret -> Dead Sea)
+  function buildFlowingRiver(geoPts, width) {
+    const curvePts = geoPts.map(([lon, lat]) => {
+      const [x, z] = geoToXZ(lon, lat);
+      const y = getTerrainY(lon, lat) + 0.032;
+      return new THREE.Vector3(x, y, z);
+    });
+    const curve = new THREE.CatmullRomCurve3(curvePts);
+    const segs = 64;
+    const sampled = curve.getPoints(segs);
+
+    const positions = [];
+    const uvs = [];
+    const indices = [];
+
+    for (let i = 0; i <= segs; i++) {
+      const p = sampled[i];
+      const t = i / segs;
+      const prev = sampled[Math.max(0, i - 1)];
+      const next = sampled[Math.min(segs, i + 1)];
+      const tx = next.x - prev.x;
+      const tz = next.z - prev.z;
+      const len = Math.hypot(tx, tz) || 1;
+      const nx = -tz / len;
+      const nz = tx / len;
+
+      // Re-sample exact terrain height at ribbon point
+      const [lon, lat] = xzToGeo(p.x, p.z);
+      const ry = Math.max(getTerrainY(lon, lat) + 0.035, DEAD_SEA_WATER_Y + 0.02);
+
+      const hw = width * (0.75 + 0.35 * Math.sin(t * Math.PI));
+      positions.push(p.x - nx * hw, ry, p.z - nz * hw);
+      positions.push(p.x + nx * hw, ry, p.z + nz * hw);
+      uvs.push(0, t * 8.0);
+      uvs.push(1, t * 8.0);
+
+      if (i < segs) {
+        const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+        indices.push(a, c, b, b, c, d);
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uTime: waterUniforms.uTime
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        varying vec2 vUv;
+        void main() {
+          float edge = 1.0 - abs(vUv.x * 2.0 - 1.0);
+          float alpha = smoothstep(0.0, 0.35, edge);
+          // Animated southward current flow!
+          float flow1 = 0.5 + 0.5 * sin(vUv.y * 6.0 - uTime * 4.2);
+          float flow2 = 0.5 + 0.5 * sin(vUv.y * 13.0 - uTime * 6.8 + vUv.x * 3.1);
+          vec3 deep = vec3(0.11, 0.52, 0.80);
+          vec3 glint = vec3(0.75, 0.96, 1.0);
+          vec3 col = mix(deep, glint, flow1 * 0.32 + flow2 * 0.25 * edge);
+          gl_FragColor = vec4(col, alpha * 0.94);
+        }
+      `
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.renderOrder = 4;
+    return mesh;
+  }
+
+  /* ============================================================================
+     11. BUILD ALL 16 INTERLOCKING 3D TOPOGRAPHIC REGION TILES
+     ============================================================================ */
+  const regionObjects = {}; // id -> { data, group, mesh, skirt, border, naturalColors, stripColors, currentLift, targetLift, ... }
+  const clickableMeshes = [];
+
+  function buildRegionTile(regionData) {
+    const grp = new THREE.Group();
+    const meshes = [];
+    const skirts = [];
+    const borders = [];
+    const naturalColorsList = [];
+    const stripColorsList = [];
+
+    const baseCol = new THREE.Color(regionData.baseColor);
+    const stripCol = new THREE.Color(SUPER_REGIONS[regionData.superRegion].hex);
+    const snowCol = new THREE.Color(0xf4f7fb);
+    const peakRockCol = new THREE.Color(0xc9bca8);
+    const valleyTint = new THREE.Color(0x527a58);
+    const tmp = new THREE.Color();
+
+    const topMat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.78,
+      metalness: 0.04,
+      emissive: new THREE.Color(0x000000),
+      emissiveIntensity: 1.0
+    });
+
+    const skirtCol = new THREE.Color(regionData.baseColor).multiplyScalar(0.62);
+    const skirtMat = new THREE.MeshStandardMaterial({
+      color: skirtCol,
+      roughness: 0.86,
+      metalness: 0.05,
+      side: THREE.DoubleSide
+    });
+
+    const borderMat = new THREE.LineBasicMaterial({
+      color: 0x3b4d5e,
+      transparent: true,
+      opacity: 0.48
+    });
+
+    for (const polyXZ of regionData.polygonsXZ) {
+      const tri = triangulatePolygonXZ(polyXZ, 0.22, 0.32);
+      const vCount = tri.pts.length;
+      const positions = new Float32Array(vCount * 3);
+      const naturalColors = new Float32Array(vCount * 3);
+      const stripColors = new Float32Array(vCount * 3);
+      const liveColors = new Float32Array(vCount * 3);
+
+      for (let i = 0; i < vCount; i++) {
+        const x = tri.pts[i][0];
+        const z = tri.pts[i][1];
+        const [lon, lat] = xzToGeo(x, z);
+        const hMeters = getElevationMeters(lon, lat);
+        const y = metersToY(hMeters);
+
+        positions[i * 3] = x;
+        positions[i * 3 + 1] = y;
+        positions[i * 3 + 2] = z;
+
+        // Natural elevation-modulated coloring
+        tmp.copy(baseCol);
+        const micro = fbm(lon * 14, lat * 14, 2) * 0.06;
+
+        if (hMeters > 1450) {
+          const snowT = smoothstep(1450, 2050, hMeters);
+          tmp.lerp(snowCol, snowT * 0.88);
+        } else if (hMeters > 550) {
+          const highT = smoothstep(550, 1150, hMeters);
+          tmp.lerp(peakRockCol, highT * 0.22);
+          tmp.offsetHSL(0, -highT * 0.04, highT * 0.06 + micro);
+        } else if (hMeters < -150) {
+          const depT = smoothstep(-150, -430, hMeters);
+          tmp.lerp(valleyTint, depT * 0.25);
+          tmp.offsetHSL(0, 0, -depT * 0.07 + micro);
+        } else {
+          tmp.offsetHSL(0, 0, micro);
+        }
+
+        // Judean Desert arid eastern slope tint inside הרי יהודה
+        if (regionData.id === 'judean_mts') {
+          const desertEast = smoothstep(35.24, 35.35, lon);
+          if (desertEast > 0) tmp.lerp(new THREE.Color(0xd7be84), desertEast * 0.72);
+        }
+
+        // Makhtesh Ramon warm terracotta floor accent inside הרי הנגב התיכון
+        if (regionData.id === 'central_negev') {
+          const ramon = gauss(lon, lat, 34.840, 30.585, 0.095, 0.032, 0.32);
+          if (ramon > 0.15) tmp.lerp(new THREE.Color(0xb8623d), ramon * 0.65);
+        }
+
+        // Reddish granite Eilat mountains inside הרי הנגב הדרומי
+        if (regionData.id === 'south_negev') {
+          const eilatMts = smoothstep(30.05, 29.58, lat);
+          if (eilatMts > 0) tmp.lerp(new THREE.Color(0xb86243), eilatMts * 0.58);
+        }
+
+        naturalColors[i * 3] = tmp.r;
+        naturalColors[i * 3 + 1] = tmp.g;
+        naturalColors[i * 3 + 2] = tmp.b;
+
+        liveColors[i * 3] = tmp.r;
+        liveColors[i * 3 + 1] = tmp.g;
+        liveColors[i * 3 + 2] = tmp.b;
+
+        // Longitudinal strips color (preserves topographic shading so 3D relief stays vivid!)
+        tmp.copy(stripCol);
+        const shade = (hMeters > 0 ? smoothstep(0, 1200, hMeters) * 0.14 : -smoothstep(0, -430, hMeters) * 0.10) + micro * 0.7;
+        tmp.offsetHSL(0, 0, shade);
+        if (hMeters > 1650) tmp.lerp(snowCol, smoothstep(1650, 2150, hMeters) * 0.55);
+        stripColors[i * 3] = tmp.r;
+        stripColors[i * 3 + 1] = tmp.g;
+        stripColors[i * 3 + 2] = tmp.b;
+      }
+
+      const topGeo = new THREE.BufferGeometry();
+      topGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      topGeo.setAttribute('color', new THREE.BufferAttribute(liveColors, 3));
+      topGeo.setIndex(tri.indices);
+      topGeo.computeVertexNormals();
+
+      const topMesh = new THREE.Mesh(topGeo, topMat);
+      topMesh.castShadow = true;
+      topMesh.receiveShadow = true;
+      topMesh.userData.regionId = regionData.id;
+      grp.add(topMesh);
+      clickableMeshes.push(topMesh);
+      meshes.push(topMesh);
+      naturalColorsList.push(naturalColors);
+      stripColorsList.push(stripColors);
+
+      // Solid Extruded Museum Skirt
+      const bPts = tri.boundary;
+      const skirtVerts = [];
+      for (let i = 0; i < bPts.length; i++) {
+        const a = bPts[i];
+        const b = bPts[(i + 1) % bPts.length];
+        const [lonA, latA] = xzToGeo(a[0], a[1]);
+        const [lonB, latB] = xzToGeo(b[0], b[1]);
+        const ya = getTerrainY(lonA, latA);
+        const yb = getTerrainY(lonB, latB);
+        skirtVerts.push(
+          a[0], ya, a[1],     a[0], BASE_Y, a[1],  b[0], yb, b[1],
+          b[0], yb, b[1],     a[0], BASE_Y, a[1],  b[0], BASE_Y, b[1]
+        );
+      }
+      const skirtGeo = new THREE.BufferGeometry();
+      skirtGeo.setAttribute('position', new THREE.Float32BufferAttribute(skirtVerts, 3));
+      skirtGeo.computeVertexNormals();
+
+      const skirtMesh = new THREE.Mesh(skirtGeo, skirtMat);
+      skirtMesh.castShadow = true;
+      skirtMesh.receiveShadow = true;
+      grp.add(skirtMesh);
+      skirts.push(skirtMesh);
+
+      // Crisp Cartographic Border Line hugging the 3D terrain relief
+      const borderPts = [];
+      for (let i = 0; i <= bPts.length; i++) {
+        const p = bPts[i % bPts.length];
+        const [lon, lat] = xzToGeo(p[0], p[1]);
+        const y = getTerrainY(lon, lat) + 0.032;
+        borderPts.push(new THREE.Vector3(p[0], y, p[1]));
+      }
+      const borderGeo = new THREE.BufferGeometry().setFromPoints(borderPts);
+      const borderLine = new THREE.Line(borderGeo, borderMat);
+      borderLine.renderOrder = 5;
+      grp.add(borderLine);
+      borders.push(borderLine);
+    }
+
+    // Attach inland water bodies directly to their respective official Rift Valley units!
+    if (regionData.id === 'hula') {
+      const jordanN = buildFlowingRiver(JORDAN_NORTH_GEO, 0.085);
+      grp.add(jordanN);
+    }
+    if (regionData.id === 'jordan_valley') {
+      const kinneret = buildLakeMesh(KINNERET_GEO, KINNERET_WATER_Y, 0x1772b0, 0x45c4d6, 0xbfe7f5);
+      const jordanS = buildFlowingRiver(JORDAN_SOUTH_GEO, 0.095);
+      grp.add(kinneret, jordanS);
+    }
+    if (regionData.id === 'dead_sea_valley') {
+      const deadSea = buildLakeMesh(DEAD_SEA_GEO, DEAD_SEA_WATER_Y, 0x145d87, 0x3eb8ba, 0xe8e4d5);
+      grp.add(deadSea);
+    }
+
+    scene.add(grp);
+
+    const [lx, lz] = geoToXZ(regionData.labelPos[0], regionData.labelPos[1]);
+    const labelBaseY = getTerrainY(regionData.labelPos[0], regionData.labelPos[1]);
+
+    regionObjects[regionData.id] = {
+      data: regionData,
+      group: grp,
+      mesh: meshes[0],
+      meshes,
+      skirts,
+      border: borders[0],
+      borders,
+      topMat,
+      borderMat,
+      naturalColorsList,
+      stripColorsList,
+      currentLift: 0,
+      targetLift: 0,
+      currentEmissive: new THREE.Color(0x000000),
+      targetEmissive: new THREE.Color(0x000000),
+      flashTimer: 0,
+      flashColor: new THREE.Color(0x000000),
+      quizSolved: false,
+      labelXZ: [lx, lz],
+      labelBaseY
+    };
+  }
+
+  for (const r of REGIONS_DATA) {
+    buildRegionTile(r);
+  }
+
+  /* ============================================================================
+     12. CITY ANCHOR LIGHT POINTS (3D GLOWING PEARLS + HALOS)
+     ============================================================================ */
+  const cityObjects = [];
+  const cityPearlGeo = new THREE.SphereGeometry(0.11, 16, 12);
+  const cityHaloGeo = new THREE.RingGeometry(0.14, 0.25, 24);
+  cityHaloGeo.rotateX(-Math.PI / 2);
+
+  for (const c of CITIES) {
+    const [x, z] = geoToXZ(c.lon, c.lat);
+    const y = getTerrainY(c.lon, c.lat);
+
+    const grp = new THREE.Group();
+    grp.position.set(x, y + 0.08, z);
+
+    const pearlMat = new THREE.MeshStandardMaterial({
+      color: 0xfff8dc,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.72,
+      roughness: 0.2
+    });
+    const pearl = new THREE.Mesh(cityPearlGeo, pearlMat);
+    grp.add(pearl);
+
+    const haloMat = new THREE.MeshBasicMaterial({
+      color: 0xfbbf24,
+      transparent: true,
+      opacity: 0.55,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const halo = new THREE.Mesh(cityHaloGeo, haloMat);
+    halo.position.y = -0.02;
+    grp.add(halo);
+
+    // Attach to parent region group so city markers lift seamlessly with their region!
+    const parentRegion = regionObjects[c.regionId];
+    if (parentRegion) {
+      parentRegion.group.add(grp);
+    } else {
+      scene.add(grp);
+    }
+
+    cityObjects.push({ data: c, group: grp, halo, basePos: new THREE.Vector3(x, y + 0.14, z) });
+  }
+
+  /* ============================================================================
+     13. SOFT DRIFTING CLOUDS (ATMOSPHERE WITHOUT BLOCKING CLICKS)
+     ============================================================================ */
+  const clouds = [];
+  const cloudMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.95,
+    metalness: 0.0,
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false
+  });
+  const puffGeo = new THREE.SphereGeometry(1, 14, 10);
+
+  function createCloud(x, y, z, scale, speed) {
+    const grp = new THREE.Group();
+    const puffs = [
+      [0, 0, 0, 1.35, 0.48, 0.95],
+      [0.95, -0.05, 0.2, 0.95, 0.42, 0.78],
+      [-0.95, -0.06, -0.15, 1.0, 0.40, 0.82],
+      [0.35, 0.18, -0.35, 0.82, 0.38, 0.72],
+      [-0.35, 0.15, 0.35, 0.78, 0.36, 0.68]
+    ];
+    for (const [px, py, pz, sx, sy, sz] of puffs) {
+      const m = new THREE.Mesh(puffGeo, cloudMat);
+      m.position.set(px, py, pz);
+      m.scale.set(sx, sy, sz);
+      m.raycast = () => {}; // Never block map clicks
+      grp.add(m);
+    }
+    grp.position.set(x, y, z);
+    grp.scale.setScalar(scale);
+    scene.add(grp);
+    clouds.push({ grp, speed, baseY: y, phase: Math.random() * Math.PI * 2 });
+  }
+
+  createCloud(-10, 7.6, -13, 1.45, 0.22);
+  createCloud(4,   8.2, -5,  1.20, 0.17);
+  createCloud(-6,  7.2, 4,   1.35, 0.25);
+  createCloud(9,   8.5, 11,  1.15, 0.19);
+  createCloud(-12, 7.9, 16,  1.05, 0.21);
+  createCloud(2,   7.4, -18, 1.10, 0.24);
+
+  /* ============================================================================
+     14. 2D PROJECTED LABELS (REGIONS, CITIES, WATER BODIES)
+     ============================================================================ */
+  const labelsLayer = document.getElementById('labels-layer');
+  const regionLabelEls = {};
+  const extraRegionLabelEls = [];
+  const cityLabelEls = [];
+  const waterLabelEls = [];
+
+  for (const r of REGIONS_DATA) {
+    const el = document.createElement('div');
+    el.className = 'map-label region-label';
+    el.innerHTML = `<span class="label-num">${r.num}</span>${r.shortName}`;
+    labelsLayer.appendChild(el);
+    regionLabelEls[r.id] = el;
+
+    if (r.extraLabels) {
+      for (const ex of r.extraLabels) {
+        const exEl = document.createElement('div');
+        exEl.className = 'map-label region-label';
+        exEl.innerHTML = `<span class="label-num" style="margin:0">${ex.text}</span>`;
+        labelsLayer.appendChild(exEl);
+        const [exX, exZ] = geoToXZ(ex.pos[0], ex.pos[1]);
+        const exY = getTerrainY(ex.pos[0], ex.pos[1]);
+        extraRegionLabelEls.push({ regionId: r.id, el: exEl, x: exX, z: exZ, y: exY });
+      }
+    }
+  }
+
+  for (const co of cityObjects) {
+    const el = document.createElement('div');
+    el.className = 'map-label city-label';
+    el.textContent = co.data.name;
+    labelsLayer.appendChild(el);
+    cityLabelEls.push({ el, co });
+  }
+
+  const WATER_LABELS = [
+    { name: 'הים התיכון', lon: 34.18, lat: 32.35, y: 0.15 },
+    { name: 'הכנרת',      lon: 35.585, lat: 32.805, y: KINNERET_WATER_Y + 0.15, regionId: 'jordan_valley' },
+    { name: 'ים המלח',    lon: 35.475, lat: 31.460, y: DEAD_SEA_WATER_Y + 0.18, regionId: 'dead_sea_valley' },
+    { name: 'מפרץ אילת',  lon: 34.940, lat: 29.400, y: 0.15 }
+  ];
+
+  for (const wl of WATER_LABELS) {
+    const el = document.createElement('div');
+    el.className = 'map-label water-label';
+    el.textContent = wl.name;
+    labelsLayer.appendChild(el);
+    const [x, z] = geoToXZ(wl.lon, wl.lat);
+    waterLabelEls.push({ el, pos: new THREE.Vector3(x, wl.y, z), regionId: wl.regionId || null });
+  }
+
+  // Bordering Countries (לבנון, סוריה, ירדן, מצרים)
+  const BORDER_COUNTRIES = [
+    { name: 'לבנון', lon: 35.34, lat: 33.58 },
+    { name: 'סוריה', lon: 36.12, lat: 33.08 },
+    { name: 'ירדן',  lon: 35.86, lat: 31.32 },
+    { name: 'מצרים', lon: 34.12, lat: 30.52 }
+  ];
+  const countryLabelEls = [];
+
+  for (const bc of BORDER_COUNTRIES) {
+    const el = document.createElement('div');
+    el.className = 'map-label country-label';
+    el.textContent = bc.name;
+    labelsLayer.appendChild(el);
+    const [x, z] = geoToXZ(bc.lon, bc.lat);
+    const y = Math.max(0.2, getTerrainY(bc.lon, bc.lat) * 0.74) + 0.30;
+    countryLabelEls.push({ el, pos: new THREE.Vector3(x, y, z) });
+  }
+
+  /* ============================================================================
+     15. SMOOTH DAMPED ORBIT + FLY-TO CAMERA CONTROLLER
+     ============================================================================ */
+  const DEFAULT_CAM = {
+    target: new THREE.Vector3(0.4, 0.0, 0.8),
+    azimuth: 0.11,
+    polar: 0.72,
+    distance: 48.0
+  };
+
+  const camState = {
+    target: DEFAULT_CAM.target.clone(),
+    goalTarget: DEFAULT_CAM.target.clone(),
+    azimuth: DEFAULT_CAM.azimuth,
+    goalAzimuth: DEFAULT_CAM.azimuth,
+    polar: DEFAULT_CAM.polar,
+    goalPolar: DEFAULT_CAM.polar,
+    distance: DEFAULT_CAM.distance,
+    goalDistance: DEFAULT_CAM.distance
+  };
+
+  function updateCameraTransform(dt) {
+    const k = 1 - Math.exp(-7.5 * dt);
+    camState.target.lerp(camState.goalTarget, k);
+    camState.azimuth += (camState.goalAzimuth - camState.azimuth) * k;
+    camState.polar += (camState.goalPolar - camState.polar) * k;
+    camState.distance += (camState.goalDistance - camState.distance) * k;
+
+    const sinP = Math.sin(camState.polar);
+    const cosP = Math.cos(camState.polar);
+    const sinA = Math.sin(camState.azimuth);
+    const cosA = Math.cos(camState.azimuth);
+
+    camera.position.set(
+      camState.target.x + camState.distance * sinP * sinA,
+      camState.target.y + camState.distance * cosP,
+      camState.target.z + camState.distance * sinP * cosA
+    );
+    camera.lookAt(camState.target);
+
+    // Update North compass needle rotation
+    const compassEl = document.getElementById('compass-needle');
+    if (compassEl) {
+      compassEl.style.transform = `rotate(${(camState.azimuth * 180 / Math.PI).toFixed(1)}deg)`;
+    }
+  }
+
+  function flyToRegion(regionId, customDist, customPolar) {
+    const ro = regionObjects[regionId];
+    if (!ro) return;
+    const [tx, tz] = geoToXZ(ro.data.cameraTarget[0], ro.data.cameraTarget[1]);
+    camState.goalTarget.set(tx, 0.25, tz);
+    camState.goalDistance = customDist || ro.data.cameraDist || 16.5;
+    camState.goalPolar = customPolar || 0.72;
+  }
+
+  function resetCameraView() {
+    camState.goalTarget.copy(DEFAULT_CAM.target);
+    camState.goalAzimuth = DEFAULT_CAM.azimuth;
+    camState.goalPolar = DEFAULT_CAM.polar;
+    camState.goalDistance = DEFAULT_CAM.distance;
+  }
+
+  // Pointer Pan, Orbit, Zoom & Click Disambiguation
+  // Default left-click drag = direct 1:1 Map Pan (North/South/East/West);
+  // Right-click drag (or Shift/Ctrl+drag / Middle-click) = 3D Orbit & Tilt.
+  let dragMode = 'pan'; // 'pan' | 'orbit'
+  let isDragging = false;
+  let dragButton = 0;
+  let downX = 0, downY = 0, lastX = 0, lastY = 0;
+  let totalDragDist = 0;
+  let activeTouches = new Map();
+  let lastPinchDist = 0;
+
+  function setDragMode(mode) {
+    dragMode = mode;
+    const btnPan = document.getElementById('btn-drag-pan');
+    const btnOrb = document.getElementById('btn-drag-orbit');
+    const hint = document.getElementById('controls-hint');
+    if (btnPan) btnPan.classList.toggle('active', mode === 'pan');
+    if (btnOrb) btnOrb.classList.toggle('active', mode === 'orbit');
+    if (hint) {
+      hint.textContent = mode === 'pan'
+        ? 'גרירה: הזזת מפה · גרירה ימנית: סיבוב תלת-ממד · גלגלת: זום'
+        : 'גרירה: סיבוב תלת-ממד · גרירה ימנית: הזזת מפה · גלגלת: זום';
+    }
+  }
+
+  document.getElementById('btn-drag-pan').addEventListener('click', () => setDragMode('pan'));
+  document.getElementById('btn-drag-orbit').addEventListener('click', () => setDragMode('orbit'));
+
+  function panMapByPixels(dx, dy) {
+    // Exact 1:1 ground-plane tracking at camera target so the grabbed point follows the cursor naturally
+    const fovRad = camera.fov * Math.PI / 180;
+    const worldH = 2 * camState.distance * Math.tan(fovRad * 0.5);
+    const scaleX = worldH / Math.max(1, window.innerHeight);
+    const scaleY = scaleX / Math.max(0.32, Math.cos(camState.polar));
+
+    const cosA = Math.cos(camState.azimuth);
+    const sinA = Math.sin(camState.azimuth);
+
+    // Screen-right on XZ: (cosA, -sinA); Screen-up (North at az=0) on XZ: (-sinA, -cosA)
+    // Pulling map down (dy > 0) moves camera target northward (+screen-up)
+    // Pulling map right (dx > 0) moves camera target westward (-screen-right)
+    const moveX = (-dx * cosA) * scaleX + (-dy * sinA) * scaleY;
+    const moveZ = ( dx * sinA) * scaleX + (-dy * cosA) * scaleY;
+
+    camState.goalTarget.x = Math.max(-10.0, Math.min(9.5, camState.goalTarget.x + moveX));
+    camState.goalTarget.z = Math.max(-20.5, Math.min(20.5, camState.goalTarget.z + moveZ));
+  }
+
+  container.addEventListener('contextmenu', e => e.preventDefault());
+
+  container.addEventListener('pointerdown', e => {
+    activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activeTouches.size === 1) {
+      isDragging = true;
+      dragButton = e.button;
+      downX = lastX = e.clientX;
+      downY = lastY = e.clientY;
+      totalDragDist = 0;
+      container.classList.add('dragging');
+    } else if (activeTouches.size === 2) {
+      const pts = [...activeTouches.values()];
+      lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    }
+    try { container.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+
+  container.addEventListener('pointermove', e => {
+    if (activeTouches.has(e.pointerId)) {
+      activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+
+    if (activeTouches.size === 2) {
+      const pts = [...activeTouches.values()];
+      const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      if (lastPinchDist > 0) {
+        const ratio = lastPinchDist / Math.max(d, 1);
+        camState.goalDistance = Math.max(9, Math.min(58, camState.goalDistance * ratio));
+      }
+      lastPinchDist = d;
+      totalDragDist = 999;
+      return;
+    }
+
+    if (isDragging) {
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      totalDragDist += Math.hypot(dx, dy);
+
+      const isSecondaryDrag = (dragButton === 2 || dragButton === 1 || e.shiftKey || e.ctrlKey);
+      const shouldPan = (dragMode === 'pan') ? !isSecondaryDrag : isSecondaryDrag;
+
+      if (shouldPan) {
+        panMapByPixels(dx, dy);
+      } else {
+        // Orbit & tilt smoothly
+        camState.goalAzimuth -= dx * 0.0062;
+        camState.goalPolar = Math.max(0.24, Math.min(1.26, camState.goalPolar - dy * 0.0052));
+      }
+    } else {
+      handleHover(e.clientX, e.clientY);
+    }
+  });
+
+  container.addEventListener('pointerup', e => {
+    activeTouches.delete(e.pointerId);
+    if (isDragging && activeTouches.size === 0) {
+      isDragging = false;
+      container.classList.remove('dragging');
+      if (totalDragDist < 6 && dragButton === 0) {
+        handleMapClick(e.clientX, e.clientY);
+      }
+    }
+    if (activeTouches.size < 2) lastPinchDist = 0;
+  });
+
+  container.addEventListener('pointercancel', e => {
+    activeTouches.delete(e.pointerId);
+    isDragging = false;
+    container.classList.remove('dragging');
+  });
+
+  container.addEventListener('wheel', e => {
+    e.preventDefault();
+    const factor = e.deltaY > 0 ? 1.09 : 0.915;
+    camState.goalDistance = Math.max(9.0, Math.min(58.0, camState.goalDistance * factor));
+  }, { passive: false });
+
+  // Arrow keys / WASD also glide smoothly North/South/East/West
+  window.addEventListener('keydown', e => {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+    const step = 48;
+    if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+      e.preventDefault();
+      panMapByPixels(0, step);
+    } else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
+      e.preventDefault();
+      panMapByPixels(0, -step);
+    } else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+      e.preventDefault();
+      panMapByPixels(step, 0);
+    } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+      e.preventDefault();
+      panMapByPixels(-step, 0);
+    }
+  });
+
+  /* ============================================================================
+     16. APPLICATION STATE & INTERACTION MODES
+     ============================================================================ */
+  const appState = {
+    mode: 'study', // 'study' | 'strips' | 'tour' | 'quiz'
+    selectedRegionId: null,
+    hoveredRegionId: null,
+    showRegionLabels: true,
+    showCities: true,
+    stripsBlend: 0,      // 0 = natural colors, 1 = 4 longitudinal strips
+    stripsGoalBlend: 0,
+    focusedStrip: null,  // null | 'coast' | 'mountain' | 'rift' | 'negev'
+    drawerCollapsed: false,
+
+    // Tour state
+    tourIndex: 0,
+    tourPlaying: false,
+    tourTimer: null,
+
+    // Quiz state
+    quizQueue: [],
+    quizIndex: 0,
+    quizScore: 0,
+    quizStreak: 0,
+    quizHintLevel: 0,
+    quizMistakes: new Set(),
+    quizHadWrongOnCurrent: false,
+    quizLocked: false
+  };
+
+  const TOUR_ORDER = [...REGIONS_DATA].sort((a, b) => a.tourOrder - b.tourOrder);
+
+  // DOM References
+  const elDrawer = document.getElementById('regions-drawer');
+  const elOpenDrawer = document.getElementById('btn-open-drawer');
+  const elRegionsList = document.getElementById('regions-list');
+  const elInfoCard = document.getElementById('info-card');
+  const elStripsLegend = document.getElementById('strips-legend');
+  const elTourBar = document.getElementById('tour-bar');
+  const elQuizHud = document.getElementById('quiz-hud');
+  const elHoverTooltip = document.getElementById('hover-tooltip');
+  const elResultModal = document.getElementById('result-modal-backdrop');
+
+  // Populate Right Sidebar in exact official exam order 1–16 with super-region colored numbers
+  const regionListBtns = {};
+  function buildRegionsDirectory() {
+    elRegionsList.innerHTML = '';
+    const ordered = [...REGIONS_DATA].sort((a, b) => a.num - b.num);
+    for (const r of ordered) {
+      const sr = SUPER_REGIONS[r.superRegion];
+      const btn = document.createElement('button');
+      btn.className = 'region-item';
+      btn.innerHTML = `<span class="region-num-badge" style="background:${sr.color}">${r.num}</span><span>${r.name}</span>`;
+      btn.addEventListener('mouseenter', () => {
+        if (appState.mode !== 'quiz') setHoveredRegion(r.id);
+      });
+      btn.addEventListener('mouseleave', () => {
+        if (appState.hoveredRegionId === r.id) setHoveredRegion(null);
+      });
+      btn.addEventListener('click', () => {
+        selectRegion(r.id, true);
+      });
+      elRegionsList.appendChild(btn);
+      regionListBtns[r.id] = btn;
+    }
+  }
+  buildRegionsDirectory();
+
+  /* ============================================================================
+     17. RAYCASTING (HOVER & CLICK)
+     ============================================================================ */
+  const raycaster = new THREE.Raycaster();
+  const pointerNDC = new THREE.Vector2();
+
+  function pickRegionAt(clientX, clientY) {
+    const rect = renderer.domElement.getBoundingClientRect();
+    pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointerNDC, camera);
+    const hits = raycaster.intersectObjects(clickableMeshes, false);
+    if (hits.length > 0) {
+      return hits[0].object.userData.regionId;
+    }
+    return null;
+  }
+
+  function setHoveredRegion(regionId) {
+    appState.hoveredRegionId = regionId;
+    container.classList.toggle('hovering-region', !!regionId);
+  }
+
+  function handleHover(clientX, clientY) {
+    const id = pickRegionAt(clientX, clientY);
+    setHoveredRegion(id);
+
+    // Show subtle tooltip if labels are hidden (except in Quiz Mode!)
+    if (id && appState.mode !== 'quiz' && !appState.showRegionLabels) {
+      elHoverTooltip.textContent = regionObjects[id].data.name;
+      elHoverTooltip.style.left = clientX + 'px';
+      elHoverTooltip.style.top = clientY + 'px';
+      elHoverTooltip.classList.add('show');
+    } else {
+      elHoverTooltip.classList.remove('show');
+    }
+  }
+
+  function handleMapClick(clientX, clientY) {
+    const id = pickRegionAt(clientX, clientY);
+    if (appState.mode === 'quiz') {
+      if (id) handleQuizAnswer(id);
+      return;
+    }
+    if (id) {
+      if (appState.mode === 'tour') {
+        pauseTour();
+      }
+      selectRegion(id, true);
+    } else {
+      if (appState.mode === 'study' || appState.mode === 'strips') {
+        clearSelection();
+      }
+    }
+  }
+
+  /* ============================================================================
+     18. REGION SELECTION & INFO CARD
+     ============================================================================ */
+  function selectRegion(regionId, doFly) {
+    appState.selectedRegionId = regionId;
+    const r = regionObjects[regionId].data;
+    const sr = SUPER_REGIONS[r.superRegion];
+
+    // Update sidebar active state
+    for (const [k, btn] of Object.entries(regionListBtns)) {
+      btn.classList.toggle('active', k === regionId);
+      if (k === regionId) {
+        btn.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
+    }
+
+    // Populate Info Card
+    const badge = document.getElementById('card-super-badge');
+    badge.textContent = `יחידה ${r.num} · אזור העל: ${sr.name}`;
+    badge.style.background = sr.color;
+
+    document.getElementById('card-title').textContent = r.name;
+    document.getElementById('card-elevation').innerHTML = `<span>⛰</span><span>צורת נוף: ${r.landform} · ${r.elevation}</span>`;
+
+    const fList = document.getElementById('card-features');
+    fList.innerHTML = '';
+    for (const feat of r.features) {
+      const li = document.createElement('li');
+      li.textContent = feat;
+      fList.appendChild(li);
+    }
+
+    const cWrap = document.getElementById('card-cities');
+    cWrap.innerHTML = '';
+    for (const city of r.cities) {
+      const span = document.createElement('span');
+      span.className = 'city-tag';
+      span.textContent = city;
+      cWrap.appendChild(span);
+    }
+
+    elInfoCard.classList.remove('hidden');
+
+    if (doFly) {
+      flyToRegion(regionId);
+    }
+  }
+
+  function clearSelection() {
+    appState.selectedRegionId = null;
+    elInfoCard.classList.add('hidden');
+    for (const btn of Object.values(regionListBtns)) {
+      btn.classList.remove('active');
+    }
+  }
+
+  function stepSelectedRegion(delta) {
+    const idx = appState.selectedRegionId
+      ? TOUR_ORDER.findIndex(r => r.id === appState.selectedRegionId)
+      : -1;
+    const nextIdx = (idx + delta + TOUR_ORDER.length) % TOUR_ORDER.length;
+    selectRegion(TOUR_ORDER[nextIdx].id, true);
+  }
+
+  /* ============================================================================
+     19. MODE SWITCHING (STUDY / LONGITUDINAL STRIPS / GUIDED TOUR / QUIZ)
+     ============================================================================ */
+  function setMode(newMode) {
+    // Cleanup previous mode
+    if (appState.mode === 'tour' && newMode !== 'tour') {
+      stopTourTimer();
+    }
+    if (appState.mode === 'quiz' && newMode !== 'quiz') {
+      elResultModal.classList.add('hidden');
+      for (const ro of Object.values(regionObjects)) {
+        ro.quizSolved = false;
+      }
+    }
+
+    appState.mode = newMode;
+    appState.focusedStrip = null;
+    updateStripChipUI();
+
+    // Update top mode buttons
+    const btns = {
+      study:  [document.getElementById('btn-mode-study'),  'active'],
+      strips: [document.getElementById('btn-mode-strips'), 'active-strips'],
+      tour:   [document.getElementById('btn-mode-tour'),   'active-tour'],
+      quiz:   [document.getElementById('btn-mode-quiz'),   'active-quiz']
+    };
+    for (const [m, [el, cls]] of Object.entries(btns)) {
+      el.classList.remove('active', 'active-strips', 'active-tour', 'active-quiz');
+      if (m === newMode) el.classList.add(cls);
+    }
+
+    // Color blend goal
+    appState.stripsGoalBlend = (newMode === 'strips') ? 1 : 0;
+
+    // Panels visibility
+    elStripsLegend.classList.toggle('hidden', newMode !== 'strips');
+    elTourBar.classList.toggle('hidden', newMode !== 'tour');
+    elQuizHud.classList.toggle('hidden', newMode !== 'quiz');
+    const hintEl = document.querySelector('.controls-hint');
+    if (hintEl) hintEl.style.display = (newMode === 'study') ? '' : 'none';
+
+    if (newMode === 'quiz') {
+      clearSelection();
+      elDrawer.classList.add('collapsed');
+      elOpenDrawer.classList.add('hidden');
+      elHoverTooltip.classList.remove('show');
+      startQuiz(REGIONS_DATA.map(r => r.id));
+    } else {
+      // Restore drawer according to user preference
+      elDrawer.classList.toggle('collapsed', appState.drawerCollapsed);
+      elOpenDrawer.classList.toggle('hidden', !appState.drawerCollapsed);
+    }
+
+    if (newMode === 'strips') {
+      clearSelection();
+      resetCameraView();
+    }
+
+    if (newMode === 'tour') {
+      startGuidedTour();
+    }
+
+    if (newMode === 'study') {
+      // keep selection if any, or gentle overview
+    }
+
+    updateLabelToggleUI();
+  }
+
+  /* ============================================================================
+     20. LONGITUDINAL STRIPS INTERACTION
+     ============================================================================ */
+  function updateStripChipUI() {
+    document.querySelectorAll('.strip-chip').forEach(btn => {
+      btn.classList.toggle('focused', btn.dataset.strip === appState.focusedStrip);
+    });
+  }
+
+  document.querySelectorAll('.strip-chip').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const s = btn.dataset.strip;
+      appState.focusedStrip = (appState.focusedStrip === s) ? null : s;
+      updateStripChipUI();
+    });
+  });
+
+  /* ============================================================================
+     21. GUIDED TOUR ("מצפון לדרום")
+     ============================================================================ */
+  function stopTourTimer() {
+    if (appState.tourTimer) {
+      clearTimeout(appState.tourTimer);
+      appState.tourTimer = null;
+    }
+    appState.tourPlaying = false;
+    document.getElementById('btn-tour-playpause').textContent = '▶ המשך';
+  }
+
+  function pauseTour() {
+    stopTourTimer();
+  }
+
+  function showTourStep(idx) {
+    appState.tourIndex = (idx + TOUR_ORDER.length) % TOUR_ORDER.length;
+    const r = TOUR_ORDER[appState.tourIndex];
+    selectRegion(r.id, false);
+    // Cinematic smooth glide slightly rotated for scenic north-to-south feel
+    const [tx, tz] = geoToXZ(r.cameraTarget[0], r.cameraTarget[1]);
+    camState.goalTarget.set(tx, 0.25, tz);
+    camState.goalDistance = (r.cameraDist || 16) + 1.2;
+    camState.goalPolar = 0.76;
+    camState.goalAzimuth = 0.18 + Math.sin(appState.tourIndex * 0.55) * 0.22;
+
+    document.getElementById('tour-step-badge').textContent = `תחנה ${appState.tourIndex + 1} מתוך ${TOUR_ORDER.length}`;
+    document.getElementById('tour-step-title').textContent = r.name;
+    document.getElementById('tour-narration').textContent = r.tourNote;
+    document.getElementById('tour-progress-fill').style.width = `${((appState.tourIndex + 1) / TOUR_ORDER.length) * 100}%`;
+
+    if (appState.tourPlaying) {
+      clearTimeout(appState.tourTimer);
+      appState.tourTimer = setTimeout(() => {
+        if (appState.mode === 'tour' && appState.tourPlaying) {
+          if (appState.tourIndex < TOUR_ORDER.length - 1) {
+            showTourStep(appState.tourIndex + 1);
+          } else {
+            pauseTour();
+            resetCameraView();
+          }
+        }
+      }, 5400);
+    }
+  }
+
+  function startGuidedTour() {
+    appState.tourPlaying = true;
+    document.getElementById('btn-tour-playpause').textContent = '⏸ השהה';
+    showTourStep(0);
+  }
+
+  document.getElementById('btn-tour-playpause').addEventListener('click', () => {
+    if (appState.tourPlaying) {
+      pauseTour();
+    } else {
+      appState.tourPlaying = true;
+      document.getElementById('btn-tour-playpause').textContent = '⏸ השהה';
+      showTourStep(appState.tourIndex < TOUR_ORDER.length - 1 ? appState.tourIndex + 1 : 0);
+    }
+  });
+  document.getElementById('btn-tour-next').addEventListener('click', () => showTourStep(appState.tourIndex + 1));
+  document.getElementById('btn-tour-prev').addEventListener('click', () => showTourStep(appState.tourIndex - 1));
+  document.getElementById('btn-exit-tour').addEventListener('click', () => {
+    setMode('study');
+    resetCameraView();
+  });
+
+  /* ============================================================================
+     22. EXAM PRACTICE QUIZ MODE ("בחן את עצמך")
+     ============================================================================ */
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  function startQuiz(regionIds) {
+    for (const ro of Object.values(regionObjects)) {
+      ro.quizSolved = false;
+      ro.flashTimer = 0;
+    }
+    appState.quizQueue = shuffle(regionIds);
+    appState.quizIndex = 0;
+    appState.quizScore = 0;
+    appState.quizStreak = 0;
+    appState.quizMistakes = new Set();
+    appState.quizLocked = false;
+    elResultModal.classList.add('hidden');
+    resetCameraView();
+    loadQuizQuestion();
+  }
+
+  function loadQuizQuestion() {
+    if (appState.quizIndex >= appState.quizQueue.length) {
+      showQuizResults();
+      return;
+    }
+    const targetId = appState.quizQueue[appState.quizIndex];
+    const r = regionObjects[targetId].data;
+    appState.quizHintLevel = 0;
+    appState.quizHadWrongOnCurrent = false;
+    appState.quizLocked = false;
+
+    document.getElementById('quiz-progress').textContent = `שאלה ${appState.quizIndex + 1} מתוך ${appState.quizQueue.length}`;
+    document.getElementById('quiz-score').textContent = `ניקוד: ${appState.quizScore}`;
+    document.getElementById('quiz-streak').textContent = `רצף: ${appState.quizStreak}`;
+    document.getElementById('quiz-question').textContent = r.question;
+
+    const fb = document.getElementById('quiz-feedback');
+    fb.className = 'quiz-feedback';
+    fb.textContent = '';
+
+    document.getElementById('btn-quiz-hint').textContent = '💡 בקש רמז';
+  }
+
+  function setQuizFeedback(type, msg) {
+    const fb = document.getElementById('quiz-feedback');
+    fb.className = 'quiz-feedback show ' + type;
+    fb.textContent = msg;
+  }
+
+  function handleQuizAnswer(clickedId) {
+    if (appState.quizLocked || appState.quizIndex >= appState.quizQueue.length) return;
+    const targetId = appState.quizQueue[appState.quizIndex];
+    const targetObj = regionObjects[targetId];
+    const clickedObj = regionObjects[clickedId];
+
+    if (clickedId === targetId) {
+      appState.quizLocked = true;
+      targetObj.quizSolved = true;
+      targetObj.flashColor.setHex(0x16a34a);
+      targetObj.flashTimer = 1.05;
+
+      if (!appState.quizHadWrongOnCurrent) {
+        appState.quizScore++;
+        appState.quizStreak++;
+        setQuizFeedback('good', `נכון מאוד! מצאת את ${targetObj.data.name} (+1 נקודה)`);
+      } else {
+        appState.quizStreak = 0;
+        setQuizFeedback('good', `בדיוק! זהו ${targetObj.data.name}. ממשיכים לשאלה הבאה...`);
+      }
+
+      document.getElementById('quiz-score').textContent = `ניקוד: ${appState.quizScore}`;
+      document.getElementById('quiz-streak').textContent = `רצף: ${appState.quizStreak}`;
+
+      setTimeout(() => {
+        if (appState.mode === 'quiz') {
+          appState.quizIndex++;
+          loadQuizQuestion();
+        }
+      }, 1150);
+    } else {
+      appState.quizHadWrongOnCurrent = true;
+      appState.quizStreak = 0;
+      appState.quizMistakes.add(targetId);
+      document.getElementById('quiz-streak').textContent = `רצף: 0`;
+
+      clickedObj.flashColor.setHex(0xdc2626);
+      clickedObj.flashTimer = 0.85;
+      setQuizFeedback('bad', `לא בדיוק – לחצת על "${clickedObj.data.name}". נסה שוב או בקש רמז!`);
+    }
+  }
+
+  document.getElementById('btn-quiz-hint').addEventListener('click', () => {
+    if (appState.quizLocked || appState.quizIndex >= appState.quizQueue.length) return;
+    const targetId = appState.quizQueue[appState.quizIndex];
+    const r = regionObjects[targetId].data;
+    const sr = SUPER_REGIONS[r.superRegion];
+
+    appState.quizHintLevel++;
+    if (appState.quizHintLevel === 1) {
+      setQuizFeedback('hint', `רמז 1: ${r.hint}`);
+      document.getElementById('btn-quiz-hint').textContent = '💡 רמז נוסף (הארת אזור העל)';
+    } else {
+      setQuizFeedback('hint', `רמז 2: החבל שייך לרצועת "${sr.name}" – הארנו עבורך את האזור הכללי על המפה!`);
+      // Gently pulse all regions in that super-region!
+      for (const ro of Object.values(regionObjects)) {
+        if (ro.data.superRegion === r.superRegion && !ro.quizSolved) {
+          ro.flashColor.setHex(0xf59e0b);
+          ro.flashTimer = 1.6;
+        }
+      }
+    }
+  });
+
+  document.getElementById('btn-quiz-reveal').addEventListener('click', () => {
+    if (appState.quizLocked || appState.quizIndex >= appState.quizQueue.length) return;
+    const targetId = appState.quizQueue[appState.quizIndex];
+    const ro = regionObjects[targetId];
+    appState.quizLocked = true;
+    appState.quizMistakes.add(targetId);
+    appState.quizStreak = 0;
+
+    ro.flashColor.setHex(0xf59e0b);
+    ro.flashTimer = 1.8;
+    flyToRegion(targetId, 20, 0.72);
+    setQuizFeedback('hint', `התשובה היא: ${ro.data.name} (מואר כעת על המפה). ממשיכים...`);
+
+    setTimeout(() => {
+      if (appState.mode === 'quiz') {
+        resetCameraView();
+        appState.quizIndex++;
+        loadQuizQuestion();
+      }
+    }, 2000);
+  });
+
+  document.getElementById('btn-quiz-restart').addEventListener('click', () => {
+    startQuiz(REGIONS_DATA.map(r => r.id));
+  });
+  document.getElementById('btn-quiz-exit').addEventListener('click', () => {
+    setMode('study');
+  });
+
+  function showQuizResults() {
+    const total = appState.quizQueue.length;
+    const pct = Math.round((appState.quizScore / Math.max(1, total)) * 100);
+    document.getElementById('res-pct').textContent = pct + '%';
+    document.getElementById('res-frac').textContent = `${appState.quizScore} / ${total}`;
+
+    let title = 'כל הכבוד! שליטה מרשימה!';
+    let sub = 'אתה מוכן מצוין למבחן בגיאוגרפיה של ארץ ישראל.';
+    if (pct === 100) {
+      title = 'ציון מושלם! אלוף הגיאוגרפיה!';
+      sub = 'מצאת את כל חבלי הארץ בניסיון ראשון בלי אף טעות.';
+    } else if (pct >= 75) {
+      title = 'תוצאה מעולה!';
+      sub = 'התמצאות מצוינת במפה. חזרה קצרה על כמה חבלים ותגיע ל-100%.';
+    } else if (pct >= 50) {
+      title = 'התקדמות יפה!';
+      sub = 'כדאי לחזור על החבלים שברשימה למטה ואז לנסות שוב.';
+    } else {
+      title = 'אימון טוב להתחלה!';
+      sub = 'היעזר במצב "רצועות האורך" או בסיור המודרך כדי לזכור את המבנה הגיאוגרפי.';
+    }
+    document.getElementById('res-title').textContent = title;
+    document.getElementById('res-sub').textContent = sub;
+
+    const mistakes = [...appState.quizMistakes];
+    const reviewBox = document.getElementById('res-review-box');
+    const reviewChips = document.getElementById('res-review-chips');
+    const retryBtn = document.getElementById('btn-res-retry-mistakes');
+
+    reviewChips.innerHTML = '';
+    if (mistakes.length > 0) {
+      reviewBox.style.display = 'block';
+      retryBtn.style.display = 'inline-block';
+      for (const mId of mistakes) {
+        const r = regionObjects[mId].data;
+        const chip = document.createElement('button');
+        chip.className = 'review-chip';
+        chip.textContent = r.name;
+        chip.addEventListener('click', () => {
+          elResultModal.classList.add('hidden');
+          setMode('study');
+          selectRegion(mId, true);
+        });
+        reviewChips.appendChild(chip);
+      }
+    } else {
+      reviewBox.style.display = 'none';
+      retryBtn.style.display = 'none';
+    }
+
+    elResultModal.classList.remove('hidden');
+  }
+
+  document.getElementById('btn-res-retry-mistakes').addEventListener('click', () => {
+    const m = [...appState.quizMistakes];
+    if (m.length > 0) startQuiz(m);
+  });
+  document.getElementById('btn-res-new').addEventListener('click', () => {
+    startQuiz(REGIONS_DATA.map(r => r.id));
+  });
+  document.getElementById('btn-res-study').addEventListener('click', () => {
+    elResultModal.classList.add('hidden');
+    setMode('study');
+  });
+
+  /* ============================================================================
+     23. UI BUTTONS & TOGGLES WIRING
+     ============================================================================ */
+  document.querySelectorAll('.mode-btn').forEach(btn => {
+    btn.addEventListener('click', () => setMode(btn.dataset.mode));
+  });
+
+  function updateLabelToggleUI() {
+    const regBtn = document.getElementById('toggle-regions');
+    const citBtn = document.getElementById('toggle-cities');
+    regBtn.classList.toggle('on', appState.showRegionLabels && appState.mode !== 'quiz');
+    regBtn.style.opacity = appState.mode === 'quiz' ? '0.45' : '1';
+    citBtn.classList.toggle('on', appState.showCities);
+  }
+
+  document.getElementById('toggle-regions').addEventListener('click', () => {
+    if (appState.mode === 'quiz') return;
+    appState.showRegionLabels = !appState.showRegionLabels;
+    updateLabelToggleUI();
+  });
+
+  document.getElementById('toggle-cities').addEventListener('click', () => {
+    appState.showCities = !appState.showCities;
+    for (const co of cityObjects) {
+      co.group.visible = appState.showCities;
+    }
+    updateLabelToggleUI();
+  });
+
+  document.getElementById('btn-reset-view').addEventListener('click', resetCameraView);
+  document.getElementById('btn-compass').addEventListener('click', () => {
+    camState.goalAzimuth = 0;
+  });
+
+  document.getElementById('btn-collapse-drawer').addEventListener('click', () => {
+    appState.drawerCollapsed = true;
+    elDrawer.classList.add('collapsed');
+    elOpenDrawer.classList.remove('hidden');
+  });
+  elOpenDrawer.addEventListener('click', () => {
+    appState.drawerCollapsed = false;
+    elDrawer.classList.remove('collapsed');
+    elOpenDrawer.classList.add('hidden');
+  });
+
+  document.getElementById('btn-close-card').addEventListener('click', clearSelection);
+  document.getElementById('btn-prev-region').addEventListener('click', () => stepSelectedRegion(-1));
+  document.getElementById('btn-next-region').addEventListener('click', () => stepSelectedRegion(1));
+
+  /* ============================================================================
+     24. MAIN ANIMATION LOOP (RELIEF LIFTS, COLOR MORPHING, CLOUDS, 2D LABELS)
+     ============================================================================ */
+  const clock = new THREE.Clock();
+  const projVec = new THREE.Vector3();
+  const tmpEmissive = new THREE.Color();
+
+  function updateRegionsVisuals(dt, elapsed) {
+    // Smoothly morph between Natural colors and 4 Longitudinal Strips colors
+    const prevBlend = appState.stripsBlend;
+    appState.stripsBlend += (appState.stripsGoalBlend - appState.stripsBlend) * Math.min(1, dt * 6.5);
+    const blendChanged = Math.abs(appState.stripsBlend - prevBlend) > 0.0005;
+
+    const liftK = 1 - Math.exp(-10.0 * dt);
+    const emK = 1 - Math.exp(-9.0 * dt);
+
+    for (const [id, ro] of Object.entries(regionObjects)) {
+      const isSelected = (appState.selectedRegionId === id && appState.mode !== 'quiz');
+      const isHovered = (appState.hoveredRegionId === id);
+      const isStripFocused = (appState.mode === 'strips' && appState.focusedStrip && ro.data.superRegion === appState.focusedStrip);
+      const isStripDimmed = (appState.mode === 'strips' && appState.focusedStrip && ro.data.superRegion !== appState.focusedStrip);
+
+      // Update vertex color morph across all meshes of the unit if transitioning
+      if (blendChanged) {
+        const t = appState.stripsBlend;
+        for (let m = 0; m < ro.meshes.length; m++) {
+          const attr = ro.meshes[m].geometry.attributes.color;
+          const arr = attr.array;
+          const nat = ro.naturalColorsList[m];
+          const str = ro.stripColorsList[m];
+          for (let i = 0; i < arr.length; i++) {
+            arr[i] = nat[i] + (str[i] - nat[i]) * t;
+          }
+          attr.needsUpdate = true;
+        }
+      }
+
+      // Compute target lift height
+      let tLift = 0;
+      if (isSelected) tLift = 0.44;
+      else if (isStripFocused) tLift = 0.30;
+      else if (ro.quizSolved) tLift = 0.16;
+      else if (isHovered) tLift = 0.14;
+
+      if (ro.flashTimer > 0) {
+        ro.flashTimer = Math.max(0, ro.flashTimer - dt);
+        tLift = Math.max(tLift, 0.28 * Math.min(1, ro.flashTimer * 1.5));
+      }
+
+      ro.currentLift += (tLift - ro.currentLift) * liftK;
+      ro.group.position.y = ro.currentLift;
+
+      // Compute target emissive illumination
+      tmpEmissive.setHex(0x000000);
+      if (ro.flashTimer > 0) {
+        const pulse = 0.38 + 0.25 * Math.sin(elapsed * 14);
+        tmpEmissive.copy(ro.flashColor).multiplyScalar(pulse * Math.min(1, ro.flashTimer * 1.6));
+      } else if (ro.quizSolved && appState.mode === 'quiz') {
+        tmpEmissive.setHex(0x15803d).multiplyScalar(0.32);
+      } else if (isSelected) {
+        tmpEmissive.setHex(0xfff1c9).multiplyScalar(0.24);
+      } else if (isStripFocused) {
+        tmpEmissive.setHex(0xffffff).multiplyScalar(0.18);
+      } else if (isHovered) {
+        tmpEmissive.setHex(0xfff6dc).multiplyScalar(0.14);
+      }
+
+      ro.currentEmissive.lerp(tmpEmissive, emK);
+      ro.topMat.emissive.copy(ro.currentEmissive);
+
+      // Dim non-focused strips gracefully
+      const targetDim = isStripDimmed ? 0.58 : 1.0;
+      const curC = ro.topMat.color.r;
+      const nextC = curC + (targetDim - curC) * emK;
+      ro.topMat.color.setRGB(nextC, nextC, nextC);
+
+      // Border emphasis
+      const bMat = ro.borderMat;
+      if (isSelected) {
+        bMat.color.setHex(0x162436);
+        bMat.opacity = 0.92;
+      } else if (isHovered || isStripFocused) {
+        bMat.color.setHex(0x1d6fa5);
+        bMat.opacity = 0.80;
+      } else {
+        bMat.color.setHex(0x3b4d5e);
+        bMat.opacity = 0.42;
+      }
+    }
+  }
+
+  function update2DLabels(elapsed) {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const showReg = appState.showRegionLabels && appState.mode !== 'quiz';
+    const showCit = appState.showCities;
+
+    // Region Labels (with light 2D screen-space collision separation at overview zoom)
+    const regScreen = [];
+    for (const [id, ro] of Object.entries(regionObjects)) {
+      const el = regionLabelEls[id];
+      if (!showReg) {
+        el.style.opacity = '0';
+        continue;
+      }
+      projVec.set(ro.labelXZ[0], ro.labelBaseY + ro.currentLift + 0.42, ro.labelXZ[1]);
+      projVec.project(camera);
+      if (projVec.z > 1 || projVec.z < -1) {
+        el.style.opacity = '0';
+        continue;
+      }
+      const sx = (projVec.x * 0.5 + 0.5) * w;
+      const sy = (-projVec.y * 0.5 + 0.5) * h;
+      const hw = Math.max(36, ro.data.shortName.length * 3.5 + 10);
+      regScreen.push({ id, ro, el, x: sx, y: sy, hw, hh: 10.5 });
+    }
+
+    // Gentle iterative vertical/horizontal separation so overview labels never overlap
+    for (let iter = 0; iter < 3; iter++) {
+      for (let i = 0; i < regScreen.length; i++) {
+        for (let j = i + 1; j < regScreen.length; j++) {
+          const a = regScreen[i], b = regScreen[j];
+          const overlapX = (a.hw + b.hw) - Math.abs(a.x - b.x);
+          const overlapY = (a.hh + b.hh) - Math.abs(a.y - b.y);
+          if (overlapX > 0 && overlapY > 0) {
+            if (overlapY < overlapX * 0.65) {
+              const pushY = (overlapY * 0.52) * (a.y <= b.y ? -1 : 1);
+              a.y += pushY;
+              b.y -= pushY;
+            } else {
+              const pushX = (overlapX * 0.36) * (a.x <= b.x ? -1 : 1);
+              a.x += pushX;
+              b.x -= pushX;
+            }
+          }
+        }
+      }
+    }
+
+    const placedBoxes = [];
+    for (const item of regScreen) {
+      const { id, ro, el, x, y, hw, hh } = item;
+      el.style.left = x.toFixed(1) + 'px';
+      el.style.top = y.toFixed(1) + 'px';
+
+      const isSelected = appState.selectedRegionId === id;
+      const isHovered = appState.hoveredRegionId === id;
+      const isDim = appState.mode === 'strips' && appState.focusedStrip && ro.data.superRegion !== appState.focusedStrip;
+      el.classList.toggle('is-selected', isSelected);
+      el.classList.toggle('is-hovered', isHovered && !isSelected);
+      el.style.opacity = isDim ? '0.28' : '1';
+      placedBoxes.push({ x, y, hw, hh });
+    }
+
+    // Extra unit labels (e.g., northern coastal strip badge "7" for מישור חוף הים התיכון)
+    for (const ex of extraRegionLabelEls) {
+      const ro = regionObjects[ex.regionId];
+      if (!showReg || !ro) {
+        ex.el.style.opacity = '0';
+        continue;
+      }
+      projVec.set(ex.x, ex.y + ro.currentLift + 0.36, ex.z);
+      projVec.project(camera);
+      if (projVec.z > 1 || projVec.z < -1) {
+        ex.el.style.opacity = '0';
+        continue;
+      }
+      const sx = (projVec.x * 0.5 + 0.5) * w;
+      const sy = (-projVec.y * 0.5 + 0.5) * h;
+      ex.el.style.left = sx.toFixed(1) + 'px';
+      ex.el.style.top = sy.toFixed(1) + 'px';
+      const isSelected = appState.selectedRegionId === ex.regionId;
+      const isHovered = appState.hoveredRegionId === ex.regionId;
+      const isDim = appState.mode === 'strips' && appState.focusedStrip && ro.data.superRegion !== appState.focusedStrip;
+      ex.el.classList.toggle('is-selected', isSelected);
+      ex.el.classList.toggle('is-hovered', isHovered && !isSelected);
+      ex.el.style.opacity = isDim ? '0.28' : '1';
+      placedBoxes.push({ x: sx, y: sy, hw: 14, hh: 10 });
+    }
+
+    // City Markers & Labels
+    const haloPulse = 1 + 0.16 * Math.sin(elapsed * 2.8);
+    for (const item of cityLabelEls) {
+      const { el, co } = item;
+      co.halo.scale.setScalar(haloPulse);
+      if (!showCit) {
+        el.style.opacity = '0';
+        continue;
+      }
+      const major = (co.data.name === 'ירושלים' || co.data.name === 'תל אביב-יפו' || co.data.name === 'חיפה' ||
+                     co.data.name === 'באר שבע' || co.data.name === 'אילת' || co.data.name === 'טבריה' || co.data.name === 'צפת');
+      const alpha = major ? 0.96 : (camState.distance > 30 ? 0 : smoothstep(30, 21, camState.distance) * 0.94);
+      if (alpha < 0.05) {
+        el.style.opacity = '0';
+        continue;
+      }
+      const parentLift = regionObjects[co.data.regionId] ? regionObjects[co.data.regionId].currentLift : 0;
+      projVec.set(co.basePos.x, co.basePos.y + parentLift + 0.18, co.basePos.z);
+      projVec.project(camera);
+      if (projVec.z > 1 || projVec.z < -1) {
+        el.style.opacity = '0';
+        continue;
+      }
+      const sx = (projVec.x * 0.5 + 0.5) * w;
+      let sy = (-projVec.y * 0.5 + 0.5) * h;
+      // Nudge city label slightly if overlapping a region label
+      if (showReg) {
+        for (let b = 0; b < placedBoxes.length; b++) {
+          const box = placedBoxes[b];
+          if (Math.abs(sx - box.x) < box.hw + 26 && Math.abs((sy - 14) - box.y) < box.hh + 10) {
+            sy += 20;
+            break;
+          }
+        }
+      }
+      el.style.left = sx.toFixed(1) + 'px';
+      el.style.top = sy.toFixed(1) + 'px';
+      el.style.opacity = alpha.toFixed(2);
+    }
+
+    // Water Labels
+    for (const wl of waterLabelEls) {
+      const lift = wl.regionId && regionObjects[wl.regionId] ? regionObjects[wl.regionId].currentLift : 0;
+      projVec.set(wl.pos.x, wl.pos.y + lift, wl.pos.z);
+      projVec.project(camera);
+      if (projVec.z > 1 || projVec.z < -1) {
+        wl.el.style.opacity = '0';
+        continue;
+      }
+      wl.el.style.left = ((projVec.x * 0.5 + 0.5) * w).toFixed(1) + 'px';
+      wl.el.style.top = ((-projVec.y * 0.5 + 0.5) * h).toFixed(1) + 'px';
+      wl.el.style.opacity = '0.9';
+    }
+
+    // Bordering Countries Labels (לבנון, סוריה, ירדן, מצרים)
+    for (const cl of countryLabelEls) {
+      projVec.set(cl.pos.x, cl.pos.y, cl.pos.z);
+      projVec.project(camera);
+      if (projVec.z > 1 || projVec.z < -1) {
+        cl.el.style.opacity = '0';
+        continue;
+      }
+      cl.el.style.left = ((projVec.x * 0.5 + 0.5) * w).toFixed(1) + 'px';
+      cl.el.style.top = ((-projVec.y * 0.5 + 0.5) * h).toFixed(1) + 'px';
+      cl.el.style.opacity = '0.92';
+    }
+  }
+
+  function animate() {
+    requestAnimationFrame(animate);
+    const dt = Math.min(clock.getDelta(), 0.05);
+    const elapsed = clock.getElapsedTime();
+
+    waterUniforms.uTime.value = elapsed;
+
+    // Drift soft clouds gently from west to east
+    for (const cl of clouds) {
+      cl.grp.position.x += cl.speed * dt;
+      cl.grp.position.y = cl.baseY + Math.sin(elapsed * 0.45 + cl.phase) * 0.14;
+      if (cl.grp.position.x > 19) cl.grp.position.x = -19;
+    }
+
+    updateCameraTransform(dt);
+    updateRegionsVisuals(dt, elapsed);
+    update2DLabels(elapsed);
+
+    renderer.render(scene, camera);
+  }
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // Expose lightweight debug hook for verification
+  window.__ISRAEL_ATLAS__ = {
+    getRegionCount: () => Object.keys(regionObjects).length,
+    getRegionMeshStats: () => Object.fromEntries(
+      Object.entries(regionObjects).map(([id, ro]) => [
+        id,
+        {
+          verts: ro.mesh.geometry.attributes.position.count,
+          tris: ro.mesh.geometry.index.count / 3
+        }
+      ])
+    ),
+    selectRegion,
+    setMode
+  };
+
+  animate();
+})();
+</script>
+</body>
+</html>
